@@ -8,6 +8,10 @@ FEATURES:
 * **New Data Source:** `durantic_route_policy_set`
 * **New Data Source:** `durantic_vip`
 
+NOTES:
+
+* resource/durantic_external_bgp_peer: removing `import_policy_uuid` or `export_policy_uuid` from the configuration detaches the policy only on controlplane `2026.10.26` or later. Older control planes ignore the request, leave the policy attached, and the apply fails with "Provider produced inconsistent result after apply".
+
 ## 1.2.0 (September 28, 2026)
 
 FEATURES:

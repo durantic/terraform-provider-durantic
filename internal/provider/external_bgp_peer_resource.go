@@ -106,11 +106,11 @@ func (r *ExternalBGPPeerResource) Schema(ctx context.Context, req resource.Schem
 				Sensitive:           true,
 			},
 			"import_policy_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the route policy set applied to routes received from this peer.",
+				MarkdownDescription: "UUID of the route policy set applied to routes received from this peer. Removing it from the configuration detaches the policy; this needs controlplane `2026.10.26` or later.",
 				Optional:            true,
 			},
 			"export_policy_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the route policy set applied to routes advertised to this peer.",
+				MarkdownDescription: "UUID of the route policy set applied to routes advertised to this peer. Removing it from the configuration detaches the policy; this needs controlplane `2026.10.26` or later.",
 				Optional:            true,
 			},
 			"import_policy_name": schema.StringAttribute{
@@ -337,10 +337,15 @@ func buildCreateExternalBGPPeerRequest(data *ExternalBGPPeerResourceModel) *dura
 }
 
 // buildUpdateExternalBGPPeerRequest builds a full-state update. The optional
-// fields are sent as an explicit JSON null when unset in the plan: omitting
-// them would leave a previously configured value in place on the server, so
-// removing `local_ip`, `password` or a policy from the configuration would
-// silently do nothing.
+// fields are cleared when unset in the plan: omitting them would leave a
+// previously configured value in place on the server, so removing `local_ip`
+// or `password` from the configuration would silently do nothing. The API
+// clears both on an empty string, so that is what is sent: a JSON null clears
+// `local_ip` but leaves `password` unchanged.
+//
+// The policy UUIDs are sent as an explicit null, which detaches the policy on
+// control planes from 2026.10.26 on (controlplane #271); older ones ignore
+// null here. "" is rejected as an invalid UUID.
 func buildUpdateExternalBGPPeerRequest(data *ExternalBGPPeerResourceModel) *durantic.UpdateExternalBGPPeerSchema {
 	updateReq := durantic.NewUpdateExternalBGPPeerSchema()
 	updateReq.SetName(data.Name.ValueString())
@@ -349,12 +354,12 @@ func buildUpdateExternalBGPPeerRequest(data *ExternalBGPPeerResourceModel) *dura
 	updateReq.SetEnabled(data.Enabled.ValueBool())
 
 	if data.LocalIP.IsNull() {
-		updateReq.SetLocalIpNil()
+		updateReq.SetLocalIp("")
 	} else {
 		updateReq.SetLocalIp(data.LocalIP.ValueString())
 	}
 	if data.Password.IsNull() {
-		updateReq.SetPasswordNil()
+		updateReq.SetPassword("")
 	} else {
 		updateReq.SetPassword(data.Password.ValueString())
 	}

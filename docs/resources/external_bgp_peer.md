@@ -63,8 +63,8 @@ resource "durantic_external_bgp_peer" "example" {
 ### Optional
 
 - `enabled` (Boolean) Whether the BGP session is enabled (default `true`).
-- `export_policy_uuid` (String) UUID of the route policy set applied to routes advertised to this peer.
-- `import_policy_uuid` (String) UUID of the route policy set applied to routes received from this peer.
+- `export_policy_uuid` (String) UUID of the route policy set applied to routes advertised to this peer. Removing it from the configuration detaches the policy; this needs controlplane `2026.10.26` or later.
+- `import_policy_uuid` (String) UUID of the route policy set applied to routes received from this peer. Removing it from the configuration detaches the policy; this needs controlplane `2026.10.26` or later.
 - `local_ip` (String) Local IP address to source the BGP session from. When unset, the machine picks one.
 - `password` (String, Sensitive) BGP MD5 authentication password. Sensitive — stored in state from your configuration and never read back from the API, so changes made outside Terraform are not detected and the value is not populated on import.
 
