@@ -66,7 +66,7 @@ func (r *MeshNetworkResource) Schema(ctx context.Context, req resource.SchemaReq
 				Required:            true,
 			},
 			"network_cidr": schema.StringAttribute{
-				MarkdownDescription: "CIDR block for the mesh network. Changing this forces a new resource to be created.",
+				MarkdownDescription: "CIDR block for the mesh network: a private RFC 1918 prefix, /22 to /24. Changing this forces a new resource to be created.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
