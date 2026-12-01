@@ -24,7 +24,7 @@ resource "durantic_mesh_network" "minimal" {
 # Full example with all optional fields configured
 resource "durantic_mesh_network" "example" {
   name                 = "my-mesh-network"
-  network_cidr         = "10.0.0.0/16"
+  network_cidr         = "10.1.0.0/22"
   is_default           = true
   route_reflector_mode = true
 }
@@ -36,7 +36,7 @@ resource "durantic_mesh_network" "example" {
 ### Required
 
 - `name` (String) Name of the mesh network
-- `network_cidr` (String) CIDR block for the mesh network. Changing this forces a new resource to be created.
+- `network_cidr` (String) CIDR block for the mesh network: a private RFC 1918 prefix, /22 to /24. Changing this forces a new resource to be created.
 
 ### Optional
 
