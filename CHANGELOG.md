@@ -1,4 +1,4 @@
-## 1.3.0 (October 13, 2026)
+## 1.3.0 (December 6, 2026)
 
 FEATURES:
 
