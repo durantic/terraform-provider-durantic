@@ -10,6 +10,8 @@ FEATURES:
 
 NOTES:
 
+* resource/durantic_external_bgp_peer: `peer_asn` accepts the full 4-byte AS number range (`1`–`4294967295`, validated at plan time), including private ASNs from `4200000000`. AS numbers above `2147483647` need controlplane `2026.10.26` or later, which stores `peer_asn` as a 64-bit integer.
+* provider: built against `controlplane-client-go` generated from controlplane `2026.10.26.083854`.
 * resource/durantic_external_bgp_peer: removing `import_policy_uuid` or `export_policy_uuid` from the configuration detaches the policy only on controlplane `2026.10.26` or later. Older control planes ignore the request, leave the policy attached, and the apply fails with "Provider produced inconsistent result after apply".
 
 ## 1.2.0 (September 28, 2026)

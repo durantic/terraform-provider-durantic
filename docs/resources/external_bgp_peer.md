@@ -57,7 +57,7 @@ resource "durantic_external_bgp_peer" "example" {
 
 - `machine_uuid` (String) UUID of the machine that terminates the BGP session. Changing this forces a new resource.
 - `name` (String) Name of the external BGP peer.
-- `peer_asn` (Number) AS number of the BGP neighbor.
+- `peer_asn` (Number) AS number of the BGP neighbor (`1`–`4294967295`, so 4-byte ASNs are supported).
 - `peer_ip` (String) IP address of the BGP neighbor.
 
 ### Optional

@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -87,8 +88,11 @@ func (r *ExternalBGPPeerResource) Schema(ctx context.Context, req resource.Schem
 				Required:            true,
 			},
 			"peer_asn": schema.Int64Attribute{
-				MarkdownDescription: "AS number of the BGP neighbor.",
+				MarkdownDescription: "AS number of the BGP neighbor (`1`–`4294967295`, so 4-byte ASNs are supported).",
 				Required:            true,
+				Validators: []validator.Int64{
+					int64RangeValidator{min: 1, max: maxBGPASN},
+				},
 			},
 			"local_ip": schema.StringAttribute{
 				MarkdownDescription: "Local IP address to source the BGP session from. When unset, the machine picks one.",
@@ -317,7 +321,7 @@ func buildCreateExternalBGPPeerRequest(data *ExternalBGPPeerResourceModel) *dura
 	createReq.SetMachineUuid(data.MachineUUID.ValueString())
 	createReq.SetName(data.Name.ValueString())
 	createReq.SetPeerIp(data.PeerIP.ValueString())
-	createReq.SetPeerAsn(int32(data.PeerASN.ValueInt64()))
+	createReq.SetPeerAsn(data.PeerASN.ValueInt64())
 	createReq.SetEnabled(data.Enabled.ValueBool())
 
 	if !data.LocalIP.IsNull() {
@@ -350,7 +354,7 @@ func buildUpdateExternalBGPPeerRequest(data *ExternalBGPPeerResourceModel) *dura
 	updateReq := durantic.NewUpdateExternalBGPPeerSchema()
 	updateReq.SetName(data.Name.ValueString())
 	updateReq.SetPeerIp(data.PeerIP.ValueString())
-	updateReq.SetPeerAsn(int32(data.PeerASN.ValueInt64()))
+	updateReq.SetPeerAsn(data.PeerASN.ValueInt64())
 	updateReq.SetEnabled(data.Enabled.ValueBool())
 
 	if data.LocalIP.IsNull() {
@@ -386,7 +390,7 @@ func mapExternalBGPPeerToModel(peer *durantic.ExternalBGPPeerSchema, model *Exte
 	model.MachineHostname = types.StringValue(peer.GetMachineHostname())
 	model.Name = types.StringValue(peer.GetName())
 	model.PeerIP = types.StringValue(peer.GetPeerIp())
-	model.PeerASN = types.Int64Value(int64(peer.GetPeerAsn()))
+	model.PeerASN = types.Int64Value(peer.GetPeerAsn())
 	model.Enabled = types.BoolValue(peer.GetEnabled())
 
 	// An empty string means "not set"; keep it null so an unset optional
@@ -417,6 +421,36 @@ func mapExternalBGPPeerToModel(peer *durantic.ExternalBGPPeerSchema, model *Exte
 	model.UpdatedAt = types.StringValue(peer.GetUpdatedAt())
 }
 
+// maxBGPASN is the largest 4-byte AS number, the control plane's upper bound
+// for peer_asn.
+const maxBGPASN = 4294967295
+
+// int64RangeValidator checks that an Int64 attribute lies within [min, max].
+type int64RangeValidator struct {
+	min, max int64
+}
+
+func (v int64RangeValidator) Description(ctx context.Context) string {
+	return fmt.Sprintf("value must be between %d and %d", v.min, v.max)
+}
+
+func (v int64RangeValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v int64RangeValidator) ValidateInt64(ctx context.Context, req validator.Int64Request, resp *validator.Int64Response) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if value := req.ConfigValue.ValueInt64(); value < v.min || value > v.max {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Attribute Value",
+			fmt.Sprintf("Attribute %s %s, got: %d.", req.Path, v.Description(ctx), value),
+		)
+	}
+}
+
 // externalBGPPeerRaw is a tolerant JSON struct for parsing API responses that
 // the generated client could not decode.
 type externalBGPPeerRaw struct {
@@ -425,7 +459,7 @@ type externalBGPPeerRaw struct {
 	MachineHostname string  `json:"machine_hostname"`
 	Name            string  `json:"name"`
 	PeerIP          string  `json:"peer_ip"`
-	PeerASN         int32   `json:"peer_asn"`
+	PeerASN         int64   `json:"peer_asn"`
 	LocalIP         *string `json:"local_ip"`
 	Enabled         bool    `json:"enabled"`
 	ImportPolicy    *struct {
@@ -446,7 +480,7 @@ func mapRawToExternalBGPPeerModel(raw *externalBGPPeerRaw, model *ExternalBGPPee
 	model.MachineHostname = types.StringValue(raw.MachineHostname)
 	model.Name = types.StringValue(raw.Name)
 	model.PeerIP = types.StringValue(raw.PeerIP)
-	model.PeerASN = types.Int64Value(int64(raw.PeerASN))
+	model.PeerASN = types.Int64Value(raw.PeerASN)
 	model.Enabled = types.BoolValue(raw.Enabled)
 
 	if raw.LocalIP != nil && *raw.LocalIP != "" {

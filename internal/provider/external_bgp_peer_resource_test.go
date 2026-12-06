@@ -4,12 +4,15 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -253,6 +256,74 @@ func TestMapExternalBGPPeerToModel(t *testing.T) {
 			t.Errorf("local_ip = %v, want null", model.LocalIP)
 		}
 	})
+}
+
+// A 4-byte ASN (above the int32 range) must survive the request builders and
+// both response decoders: the generated client and the raw fallback.
+func TestExternalBGPPeer_FourByteASN(t *testing.T) {
+	const asn = int64(4200000000)
+
+	model := testExternalBGPPeerModel()
+	model.PeerASN = types.Int64Value(asn)
+
+	if got := marshalToMap(t, buildCreateExternalBGPPeerRequest(model))["peer_asn"]; got != float64(asn) {
+		t.Errorf("create peer_asn = %v, want %d", got, asn)
+	}
+	if got := marshalToMap(t, buildUpdateExternalBGPPeerRequest(model))["peer_asn"]; got != float64(asn) {
+		t.Errorf("update peer_asn = %v, want %d", got, asn)
+	}
+
+	body := []byte(fmt.Sprintf(`{"uuid":"u","machine_uuid":"m","machine_hostname":"h","name":"n","peer_ip":"192.0.2.1","peer_asn":%d,"enabled":true,"password":"","created_at":"c","updated_at":"u"}`, asn))
+
+	var peer durantic.ExternalBGPPeerSchema
+	if err := json.Unmarshal(body, &peer); err != nil {
+		t.Fatalf("generated client decoding: %v", err)
+	}
+	mapped := &ExternalBGPPeerResourceModel{}
+	mapExternalBGPPeerToModel(&peer, mapped)
+	if mapped.PeerASN.ValueInt64() != asn {
+		t.Errorf("mapped peer_asn = %d, want %d", mapped.PeerASN.ValueInt64(), asn)
+	}
+
+	var raw externalBGPPeerRaw
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("raw decoding: %v", err)
+	}
+	rawMapped := &ExternalBGPPeerResourceModel{}
+	mapRawToExternalBGPPeerModel(&raw, rawMapped)
+	if rawMapped.PeerASN.ValueInt64() != asn {
+		t.Errorf("raw-mapped peer_asn = %d, want %d", rawMapped.PeerASN.ValueInt64(), asn)
+	}
+}
+
+func TestPeerASNValidator(t *testing.T) {
+	v := int64RangeValidator{min: 1, max: maxBGPASN}
+
+	cases := []struct {
+		name    string
+		value   types.Int64
+		wantErr bool
+	}{
+		{"zero", types.Int64Value(0), true},
+		{"negative", types.Int64Value(-1), true},
+		{"minimum", types.Int64Value(1), false},
+		{"2-byte", types.Int64Value(64512), false},
+		{"4-byte private", types.Int64Value(4200000000), false},
+		{"maximum", types.Int64Value(maxBGPASN), false},
+		{"above maximum", types.Int64Value(maxBGPASN + 1), true},
+		{"null", types.Int64Null(), false},
+		{"unknown", types.Int64Unknown(), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := validator.Int64Request{Path: path.Root("peer_asn"), ConfigValue: tc.value}
+			resp := &validator.Int64Response{}
+			v.ValidateInt64(context.Background(), req, resp)
+			if got := resp.Diagnostics.HasError(); got != tc.wantErr {
+				t.Errorf("HasError = %v, want %v (diags: %v)", got, tc.wantErr, resp.Diagnostics)
+			}
+		})
+	}
 }
 
 func TestMapRawToExternalBGPPeerModel(t *testing.T) {
