@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"slices"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -304,7 +303,8 @@ func ringBody(ctx context.Context, model *RingModel, diags *diag.Diagnostics) ma
 }
 
 // waveSteps converts a wave ladder for the API. Terraform may hold more digits
-// than a float64, for example for 100/3; they are rounded.
+// than a float64, for example for 100/3; they are rounded. The framework keeps
+// the configured digits in the state.
 func waveSteps(ctx context.Context, ladder types.List, diags *diag.Diagnostics) []waveStep {
 	var planned []struct {
 		AfterSeconds types.Float64 `tfsdk:"after_seconds"`
@@ -325,11 +325,7 @@ func mapRingToModel(ctx context.Context, ring *ringAPI, model *RingModel) diag.D
 	model.Name = types.StringValue(ring.Name)
 	model.Slug = types.StringValue(ring.Slug)
 	model.FailureCountThreshold = types.Int64Value(ring.FailureCountThreshold)
-	// Keep the digits of the configuration if the steps are the same.
-	if model.WaveLadder.IsNull() || model.WaveLadder.IsUnknown() ||
-		!slices.Equal(waveSteps(ctx, model.WaveLadder, &diags), ring.WaveLadder) {
-		model.WaveLadder = ladder
-	}
+	model.WaveLadder = ladder
 	model.MaxInFlight = types.Int64Value(ring.MaxInFlight)
 	model.MinSettleSeconds = types.Int64Value(ring.MinSettleSeconds)
 	model.StallTimeoutSeconds = types.Int64Value(ring.StallTimeoutSeconds)
