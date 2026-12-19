@@ -138,12 +138,9 @@ func (d *ImageDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	images, httpResp, err := d.client.ImagesAPI.ProvisioningApiListImages(ctx).Execute()
-	if err != nil && (httpResp == nil || httpResp.StatusCode >= 300) {
-		resp.Diagnostics.AddError(
-			"Error Listing Images",
-			fmt.Sprintf("Could not list images: %s", extractAPIError(httpResp, err)),
-		)
+	images, err := listAll[durantic.ImageSchema](ctx, d.client, pathImages)
+	if err != nil {
+		resp.Diagnostics.AddError("Error Listing Images", fmt.Sprintf("Could not list images: %s", err))
 		return
 	}
 

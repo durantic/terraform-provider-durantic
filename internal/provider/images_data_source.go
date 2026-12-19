@@ -5,7 +5,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
@@ -126,41 +125,15 @@ func (d *ImagesDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 
-	images, httpResp, err := d.client.ImagesAPI.ProvisioningApiListImages(ctx).Execute()
+	images, err := listAll[imageRaw](ctx, d.client, pathImages)
 	if err != nil {
-		if httpResp != nil && httpResp.StatusCode >= 300 {
-			resp.Diagnostics.AddError(
-				"Error Listing Images",
-				fmt.Sprintf("Could not list images: %s", extractAPIError(httpResp, err)),
-			)
-			return
-		}
-		if apiErr, ok := err.(*durantic.GenericOpenAPIError); ok {
-			var rawImages []imageRaw
-			if jsonErr := json.Unmarshal(apiErr.Body(), &rawImages); jsonErr != nil {
-				resp.Diagnostics.AddError(
-					"Error Listing Images",
-					fmt.Sprintf("Could not parse images response: %s", jsonErr),
-				)
-				return
-			}
-			data.Images = make([]ImageDataSourceModel, len(rawImages))
-			for i := range rawImages {
-				data.Images[i] = mapRawToImageDataSourceModel(&rawImages[i])
-			}
-			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-			return
-		}
-		resp.Diagnostics.AddError(
-			"Error Listing Images",
-			fmt.Sprintf("Could not list images: %s", extractAPIError(httpResp, err)),
-		)
+		resp.Diagnostics.AddError("Error Listing Images", fmt.Sprintf("Could not list images: %s", err))
 		return
 	}
 
 	data.Images = make([]ImageDataSourceModel, len(images))
-	for i, img := range images {
-		data.Images[i] = mapImageToDataSourceModel(&img)
+	for i := range images {
+		data.Images[i] = mapRawToImageDataSourceModel(&images[i])
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

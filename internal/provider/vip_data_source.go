@@ -144,12 +144,9 @@ func (d *VIPDataSource) Read(ctx context.Context, req datasource.ReadRequest, re
 		}
 		vip = got
 	} else {
-		vips, httpResp, err := d.client.VIPsAPI.ControlplaneApiListVips(ctx).Execute()
+		vips, err := listAll[durantic.VIPSchema](ctx, d.client, pathVIPs)
 		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Listing VIPs",
-				fmt.Sprintf("Could not list VIPs: %s", extractAPIError(httpResp, err)),
-			)
+			resp.Diagnostics.AddError("Error Listing VIPs", fmt.Sprintf("Could not list VIPs: %s", err))
 			return
 		}
 		match, ok := findUniqueByName("VIP", data.Name.ValueString(), vips, func(v durantic.VIPSchema) string { return v.GetName() }, &resp.Diagnostics)

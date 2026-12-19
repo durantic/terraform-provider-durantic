@@ -21,12 +21,12 @@ func TestAccSecretResource(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Create and Read testing
 			{
-				Config: testAccSecretResourceConfig("test-secret", "initial-secret-value", ""),
+				Config: testAccSecretResourceConfig("test_secret", "initial-secret-value", ""),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"durantic_secret.test",
 						tfjsonpath.New("name"),
-						knownvalue.StringExact("test-secret"),
+						knownvalue.StringExact("test_secret"),
 					),
 					// value is sensitive — not checked directly
 				},
@@ -48,7 +48,7 @@ func TestAccSecretResource(t *testing.T) {
 			},
 			// Update testing
 			{
-				Config: testAccSecretResourceConfig("test-secret", "updated-secret-value", "a description"),
+				Config: testAccSecretResourceConfig("test_secret", "updated-secret-value", "a description"),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"durantic_secret.test",

@@ -271,6 +271,9 @@ func (r *VIPResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 		return
 	}
 
+	machineUUIDs, diags := machineUUIDsToState(ctx, data.MachineUUIDs, data.Name.IsNull(), vip.GetMachines())
+	resp.Diagnostics.Append(diags...)
+	data.MachineUUIDs = machineUUIDs
 	mapVIPToModel(vip, &data)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -406,8 +409,8 @@ func mapRawToVIPModel(raw *vipRaw, model *VIPResourceModel) {
 }
 
 // mapVIPToModel maps an API VIPSchema to the Terraform model.
-// machine_uuids is not updated here because the response returns machines as full objects
-// rather than UUIDs; the write-only machine_uuids field retains its state value.
+// machine_uuids is not set here: after a create or update it keeps the planned
+// value, and Read sets it with machineUUIDsToState.
 func mapVIPToModel(vip *durantic.VIPSchema, model *VIPResourceModel) {
 	model.UUID = types.StringValue(vip.GetUuid())
 	model.Name = types.StringValue(vip.GetName())

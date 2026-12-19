@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -44,6 +45,7 @@ type MachineDeploymentResourceModel struct {
 	ForceProvision  types.String `tfsdk:"force_provision"`
 	ProvisionUUID   types.String `tfsdk:"provision_uuid"`
 	ProvisionStatus types.String `tfsdk:"provision_status"`
+	Wipe            types.String `tfsdk:"wipe"`
 	MachineCommonModel
 }
 
@@ -79,6 +81,11 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+			},
+			"wipe": schema.StringAttribute{
+				MarkdownDescription: "Which disks the install wipes besides the target disk: `system`, the control plane's default, wipes the disks that hold a system left behind; `all` wipes **every other local disk, including data disks**. Disks attached over USB, iSCSI or Fibre Channel are never wiped. Takes effect on the next provision run; changing it does not start one. Needs a control plane newer than `2026.10.27`; an older one ignores it.",
+				Optional:            true,
+				Validators:          []validator.String{oneOfValidator{values: []string{"system", "all"}}},
 			},
 			"provision_uuid": schema.StringAttribute{
 				MarkdownDescription: "UUID of the provision run triggered by this resource. Populated after a successful provision.",
@@ -116,7 +123,7 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				},
 			},
 			"mesh_network_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the mesh network to assign to this machine. Changes are applied without re-provisioning.",
+				MarkdownDescription: "UUID of the mesh network to assign to this machine. `00000000-0000-0000-0000-000000000000` takes the machine out of its mesh network. Changes are applied without re-provisioning.",
 				Optional:            true,
 				Computed:            true,
 			},
@@ -141,12 +148,37 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				Computed:            true,
 			},
 			"target_disk": schema.StringAttribute{
-				MarkdownDescription: "Target disk for OS installation (e.g. `/dev/sda`). Takes effect on the next provision run.",
+				MarkdownDescription: "Target disk for OS installation, as a `/dev/disk/by-path` link or a device name (e.g. `/dev/sda`). `\"\"` clears it. Takes effect on the next provision run.",
 				Optional:            true,
 				Computed:            true,
 			},
 			"kexec_installer": schema.BoolAttribute{
 				MarkdownDescription: "Whether to use kexec for the installer boot (faster, skips BIOS). Disabled automatically for hardware that requires a full reboot (e.g. NVIDIA GPUs).",
+				Optional:            true,
+				Computed:            true,
+			},
+			"environment_slug": schema.StringAttribute{
+				MarkdownDescription: "Slug of the `durantic_environment` the machine is in; `\"\"` takes it out. Changes are applied without re-provisioning.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"ring_slug": schema.StringAttribute{
+				MarkdownDescription: "Slug of the `durantic_ring` the machine is in; `\"\"` takes it out. Changes are applied without re-provisioning.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"is_gateway": schema.BoolAttribute{
+				MarkdownDescription: "Whether the machine is a gateway of its mesh network. Needs a mesh network. Changes are applied without re-provisioning.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"transit_relay_disabled": schema.BoolAttribute{
+				MarkdownDescription: "Whether to keep the machine from relaying traffic between other machines. A gateway always relays, so this cannot be `true` together with `is_gateway`. Changes are applied without re-provisioning. Needs a control plane newer than `2026.10.27`.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"kubernetes_pool": schema.StringAttribute{
+				MarkdownDescription: "Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `\"\"` means the machine is never claimed. Cannot change while a cluster holds the machine. Changes are applied without re-provisioning. Needs a control plane newer than `2026.10.27`.",
 				Optional:            true,
 				Computed:            true,
 			},
@@ -236,6 +268,10 @@ func (r *MachineDeploymentResource) Create(ctx context.Context, req resource.Cre
 	// Step 2: trigger provision (rebuild mode)
 	provisionSchema := durantic.NewMachineProvisionSchema()
 	provisionSchema.SetMode("rebuild")
+	if isKnownString(data.Wipe) {
+		// The generated client predates this field.
+		provisionSchema.AdditionalProperties = map[string]interface{}{"wipe": data.Wipe.ValueString()}
+	}
 	var provisionResp map[string]interface{}
 	provisionResp, httpResp, err = r.client.MachinesAPI.
 		ProvisioningApiProvisionMachine(ctx, data.MachineUUID.ValueString()).
@@ -260,8 +296,13 @@ func (r *MachineDeploymentResource) Create(ctx context.Context, req resource.Cre
 	pollCtx, cancel := context.WithTimeout(ctx, provisionTimeout)
 	defer cancel()
 
+	reportsDiskPlan := false
 	fetcher := func(ctx context.Context, machineUUID, provisionUUID string) (*durantic.ProvisionDetailSchema, *http.Response, error) {
-		return r.client.MachinesAPI.ProvisioningApiGetMachineProvision(ctx, machineUUID, provisionUUID).Execute()
+		detail, httpResp, err := r.client.MachinesAPI.ProvisioningApiGetMachineProvision(ctx, machineUUID, provisionUUID).Execute()
+		if detail != nil {
+			_, reportsDiskPlan = detail.AdditionalProperties["disk_plan"]
+		}
+		return detail, httpResp, err
 	}
 	provisionStatus, diags := r.pollProvision(pollCtx, data.MachineUUID.ValueString(), provisionUUID, fetcher)
 	resp.Diagnostics.Append(diags...)
@@ -269,6 +310,10 @@ func (r *MachineDeploymentResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 	data.ProvisionStatus = types.StringValue(provisionStatus)
+	if data.Wipe.ValueString() == "all" && !reportsDiskPlan {
+		resp.Diagnostics.AddAttributeWarning(path.Root("wipe"), "Disks May Not Have Been Wiped",
+			"This control plane does not report which disks an install wipes, so it predates the wipe setting and ignored wipe = \"all\".")
+	}
 
 	// Step 4: refresh machine state after boot
 	machine, httpResp, err := r.client.MachinesAPI.

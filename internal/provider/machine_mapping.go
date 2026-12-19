@@ -29,6 +29,29 @@ func nullableBoolValue(value *bool, ok bool) types.Bool {
 	return types.BoolNull()
 }
 
+// Machine fields the generated client does not know yet. They travel in its
+// models' AdditionalProperties; when the client gains them, switch to its typed
+// accessors (TestMachineFieldsUnknownToClient fails then).
+const (
+	fieldTransitRelayDisabled = "transit_relay_disabled"
+	fieldKubernetesPool       = "kubernetes_pool"
+)
+
+// unassignedUUID is what the API takes for "no mesh network".
+const unassignedUUID = "00000000-0000-0000-0000-000000000000"
+
+// keepCleared returns value, or the configured way of writing "none" when the
+// API answers null for it: Terraform requires an applied value to come back as
+// it was planned.
+func keepCleared(configured, value types.String, none string) types.String {
+	if value.IsNull() && !configured.IsNull() && !configured.IsUnknown() && configured.ValueString() == none {
+		return configured
+	}
+	return value
+}
+
+// mapMachineResponseToCommonModel maps a machine onto model, which holds the
+// plan or the prior state: see keepCleared.
 func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, model *MachineCommonModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -44,16 +67,36 @@ func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, mo
 	model.IsOnline = nullableBoolValue(machine.GetIsOnlineOk())
 	model.TunnelType = types.StringValue(string(machine.GetTunnelType()))
 	model.StunEnabled = nullableBoolValue(machine.GetStunEnabledOk())
-	model.TargetDisk = nullableStringValue(machine.GetTargetDiskOk())
+	model.TargetDisk = keepCleared(model.TargetDisk, nullableStringValue(machine.GetTargetDiskOk()), "")
+	model.EnvironmentSlug = keepCleared(model.EnvironmentSlug, nullableStringValue(machine.GetEnvironmentSlugOk()), "")
+	model.RingSlug = keepCleared(model.RingSlug, nullableStringValue(machine.GetRingSlugOk()), "")
+	model.IsGateway = types.BoolValue(machine.GetIsGateway())
+
+	if value, ok := machine.AdditionalProperties[fieldTransitRelayDisabled].(bool); ok {
+		model.TransitRelayDisabled = types.BoolValue(value)
+	} else {
+		if !model.TransitRelayDisabled.IsNull() && !model.TransitRelayDisabled.IsUnknown() {
+			addUnsupportedError(&diags, fieldTransitRelayDisabled)
+		}
+		model.TransitRelayDisabled = types.BoolNull()
+	}
+	if value, ok := machine.AdditionalProperties[fieldKubernetesPool].(string); ok {
+		model.KubernetesPool = types.StringValue(value)
+	} else {
+		if !model.KubernetesPool.IsNull() && !model.KubernetesPool.IsUnknown() {
+			addUnsupportedError(&diags, fieldKubernetesPool)
+		}
+		model.KubernetesPool = types.StringNull()
+	}
 	model.AutoUpdate = nullableBoolValue(machine.GetAutoUpdateOk())
 	model.InjectAgent = nullableBoolValue(machine.GetInjectAgentOk())
 	model.KexecInstaller = nullableBoolValue(machine.GetKexecInstallerOk())
 
+	meshNetworkUUID := types.StringNull()
 	if meshNetwork, ok := machine.GetMeshNetworkOk(); ok && meshNetwork != nil {
-		model.MeshNetworkUUID = types.StringValue(meshNetwork.GetUuid())
-	} else {
-		model.MeshNetworkUUID = types.StringNull()
+		meshNetworkUUID = types.StringValue(meshNetwork.GetUuid())
 	}
+	model.MeshNetworkUUID = keepCleared(model.MeshNetworkUUID, meshNetworkUUID, unassignedUUID)
 
 	roleNames, d := stringListValue(machine.GetRoleNames())
 	diags.Append(d...)
@@ -78,4 +121,41 @@ func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, mo
 	model.PrivateIPAddresses = privateIPs
 
 	return diags
+}
+
+// machineUUIDsToState returns the machine_uuids of a VIP or route as read from
+// the API. An unset attribute stays unset, except on import, where the assigned
+// machines are read so that the next update does not remove them unannounced.
+// Machines already in the state keep their order, as the API's has no meaning.
+func machineUUIDsToState(ctx context.Context, current types.List, importing bool, machines []durantic.MachineInfoSchema) (types.List, diag.Diagnostics) {
+	if current.IsNull() && (!importing || len(machines) == 0) {
+		return current, nil
+	}
+
+	var diags diag.Diagnostics
+	var known []string
+	if !current.IsNull() {
+		diags.Append(current.ElementsAs(ctx, &known, false)...)
+	}
+	assigned := make(map[string]bool, len(machines))
+	for _, machine := range machines {
+		assigned[machine.GetUuid()] = true
+	}
+
+	uuids := make([]string, 0, len(machines))
+	for _, uuid := range known {
+		if assigned[uuid] {
+			uuids = append(uuids, uuid)
+			delete(assigned, uuid)
+		}
+	}
+	for _, machine := range machines {
+		if assigned[machine.GetUuid()] {
+			uuids = append(uuids, machine.GetUuid())
+			delete(assigned, machine.GetUuid())
+		}
+	}
+	list, d := types.ListValueFrom(ctx, types.StringType, uuids)
+	diags.Append(d...)
+	return list, diags
 }

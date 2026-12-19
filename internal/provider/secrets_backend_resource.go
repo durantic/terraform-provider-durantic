@@ -244,9 +244,10 @@ func (r *SecretsBackendResource) Read(ctx context.Context, req resource.ReadRequ
 }
 
 func (r *SecretsBackendResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data SecretsBackendResourceModel
+	var data, state SecretsBackendResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -261,7 +262,11 @@ func (r *SecretsBackendResource) Update(ctx context.Context, req resource.Update
 	}
 
 	updateReq := durantic.NewUpdateSecretsBackendSchema()
-	updateReq.SetName(data.Name.ValueString())
+	// Only a changed name is sent: the control plane checks the name it is sent
+	// against rules that older names may not follow.
+	if !data.Name.Equal(state.Name) {
+		updateReq.SetName(data.Name.ValueString())
+	}
 	updateReq.SetBackendType(*backendType)
 	updateReq.SetUrl(data.URL.ValueString())
 	updateReq.SetCaCert(data.CACert.ValueString())

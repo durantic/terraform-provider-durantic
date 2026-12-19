@@ -223,6 +223,9 @@ func (r *RouteResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
+	machineUUIDs, diags := machineUUIDsToState(ctx, data.MachineUUIDs, data.Name.IsNull(), route.GetMachines())
+	resp.Diagnostics.Append(diags...)
+	data.MachineUUIDs = machineUUIDs
 	resp.Diagnostics.Append(mapRouteToModel(ctx, route, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -354,8 +357,8 @@ func mapRawToRouteModel(ctx context.Context, raw *routeRaw, model *RouteResource
 }
 
 // mapRouteToModel maps an API RouteSchema to the Terraform model.
-// machine_uuids is not updated here because the response returns machines as full objects
-// rather than UUIDs; the write-only machine_uuids field retains its state value.
+// machine_uuids is not set here: after a create or update it keeps the planned
+// value, and Read sets it with machineUUIDsToState.
 func mapRouteToModel(ctx context.Context, route *durantic.RouteSchema, model *RouteResourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 

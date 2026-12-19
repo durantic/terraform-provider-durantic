@@ -56,7 +56,7 @@ func (r *VariableResource) Schema(ctx context.Context, req resource.SchemaReques
 				},
 			},
 			"name": schema.StringAttribute{
-				MarkdownDescription: "Name of the variable.",
+				MarkdownDescription: "Name of the variable. Letters, digits and underscores, not starting with a digit, at most 100 characters: role templates use it as `vars.<name>`.",
 				Required:            true,
 			},
 			"value": schema.StringAttribute{
@@ -193,15 +193,20 @@ func (r *VariableResource) Read(ctx context.Context, req resource.ReadRequest, r
 }
 
 func (r *VariableResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data VariableResourceModel
+	var data, state VariableResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	updateReq := durantic.NewUpdateAccountVariableSchema()
-	updateReq.SetName(data.Name.ValueString())
+	// Only a changed name is sent: the control plane checks the name it is sent
+	// against rules that older names may not follow.
+	if !data.Name.Equal(state.Name) {
+		updateReq.SetName(data.Name.ValueString())
+	}
 	updateReq.SetValue(data.Value.ValueString())
 	updateReq.SetDescription(data.Description.ValueString())
 
