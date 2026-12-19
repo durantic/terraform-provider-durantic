@@ -13,17 +13,15 @@ Manages a Durantic account variable — a named key/value pair available to work
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 # Minimal example — only required fields
 resource "durantic_variable" "minimal" {
-  name  = "my-variable"
+  name  = "MY_VARIABLE"
   value = "my-value"
 }
 
 # Full example with description
 resource "durantic_variable" "example" {
-  name        = "api-endpoint"
+  name        = "API_ENDPOINT"
   value       = "https://api.example.com"
   description = "External API endpoint used by workloads"
 }
@@ -34,7 +32,7 @@ resource "durantic_variable" "example" {
 
 ### Required
 
-- `name` (String) Name of the variable.
+- `name` (String) Name of the variable. Letters, digits and underscores, not starting with a digit, at most 100 characters: role templates use it as `vars.<name>`.
 - `value` (String) Value of the variable.
 
 ### Optional
@@ -55,7 +53,5 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 #!/bin/bash
-# Copyright (c) HashiCorp, Inc.
-
 terraform import durantic_variable.example <UUID>
 ```

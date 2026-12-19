@@ -1,14 +1,12 @@
-# Copyright (c) HashiCorp, Inc.
-
 # Minimal example — only required fields
 resource "durantic_variable" "minimal" {
-  name  = "my-variable"
+  name  = "MY_VARIABLE"
   value = "my-value"
 }
 
 # Full example with description
 resource "durantic_variable" "example" {
-  name        = "api-endpoint"
+  name        = "API_ENDPOINT"
   value       = "https://api.example.com"
   description = "External API endpoint used by workloads"
 }

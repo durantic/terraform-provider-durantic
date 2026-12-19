@@ -13,8 +13,6 @@ Manages desired configuration for an existing Durantic machine. Destroying this 
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 variable "gateway_hostname" {
   type    = string
   default = "gateway-01"
@@ -83,12 +81,17 @@ resource "durantic_machine_config" "gateway" {
 ### Optional
 
 - `auto_update` (Boolean) Whether automatic updates are enabled for this machine.
+- `environment_slug` (String) Slug of the `durantic_environment` the machine is in; `""` takes it out.
 - `inject_agent` (Boolean) Whether agent injection is enabled for this machine.
+- `is_gateway` (Boolean) Whether the machine is a gateway of its mesh network. Needs a mesh network.
 - `kexec_installer` (Boolean) Whether kexec installer is enabled for this machine.
-- `mesh_network_uuid` (String) UUID of the mesh network assigned to this machine.
+- `kubernetes_pool` (String) Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `""` means the machine is never claimed. Cannot change while a cluster holds the machine. Needs a control plane newer than `2026.10.27`.
+- `mesh_network_uuid` (String) UUID of the mesh network assigned to this machine. `00000000-0000-0000-0000-000000000000` takes the machine out of its mesh network.
+- `ring_slug` (String) Slug of the `durantic_ring` the machine is in; `""` takes it out.
 - `role_names` (List of String) Complete list of role names assigned to this machine.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine.
-- `target_disk` (String) Target disk configured for this machine.
+- `target_disk` (String) Disk the OS is installed on, as a `/dev/disk/by-path` link or a device name. `""` clears it.
+- `transit_relay_disabled` (Boolean) Whether to keep the machine from relaying traffic between other machines. A gateway always relays, so this cannot be `true` together with `is_gateway`. Needs a control plane newer than `2026.10.27`.
 - `tunnel_type` (String) Tunnel type configured for this machine.
 
 ### Read-Only
@@ -112,7 +115,5 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 #!/bin/bash
-# Copyright (c) HashiCorp, Inc.
-
 terraform import durantic_machine_config.example <MACHINE_UUID>
 ```

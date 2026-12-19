@@ -1,21 +1,11 @@
-# Copyright (c) HashiCorp, Inc.
-
-# List all images available to the account (own + official)
+# List all images available to the account (its own and the official ones)
 data "durantic_images" "all" {}
 
-# Output all images
-output "images" {
-  value = data.durantic_images.all.images
-}
-
-# Look up a specific image by name substring
-locals {
-  ubuntu_image = one([
-    for img in data.durantic_images.all.images : img
-    if strcontains(img.name, "ubuntu-25")
-  ])
-}
-
-output "ubuntu_image_uuid" {
-  value = local.ubuntu_image.uuid
+# UUIDs of the Ubuntu images by name; empty if there are none.
+# To get exactly one image, use the durantic_image data source.
+output "ubuntu_images" {
+  value = {
+    for image in data.durantic_images.all.images : image.name => image.uuid...
+    if strcontains(image.name, "ubuntu")
+  }
 }

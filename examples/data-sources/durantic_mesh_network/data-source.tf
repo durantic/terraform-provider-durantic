@@ -1,5 +1,3 @@
-# Copyright (c) HashiCorp, Inc.
-
 # Look up a mesh network by name.
 data "durantic_mesh_network" "prod" {
   name = "prod-mesh"

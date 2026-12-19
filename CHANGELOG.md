@@ -1,3 +1,32 @@
+## Unreleased
+
+FEATURES:
+
+* **New Resource:** `durantic_environment`
+* **New Resource:** `durantic_ring`
+* **New Resource:** `durantic_account_config`
+* **New Data Source:** `durantic_environment`
+* **New Data Source:** `durantic_ring`
+* **New Data Source:** `durantic_machines`
+* **New Data Source:** `durantic_machine_role`
+* resource/durantic_machine_config, resource/durantic_machine_deployment, data-source/durantic_machine: new attributes `environment_slug`, `ring_slug`, `is_gateway`, `transit_relay_disabled` and `kubernetes_pool`.
+* resource/durantic_machine_deployment: new `wipe` attribute, which chooses the disks an install wipes besides the target disk.
+* resource/durantic_machine_role: new `config_values` attribute.
+
+BUG FIXES:
+
+* provider: lists are read page by page, so lookups by name and `durantic_images` work in accounts with more than 10,000 objects of a kind, which newer control planes refuse to return at once.
+* resource/durantic_machine_role: removing `image_uuid` or `vip_uuid` from the configuration now detaches the image or the VIP. Before, the request was not sent and the apply failed with "Provider produced inconsistent result after apply".
+* resource/durantic_machine_config, resource/durantic_machine_deployment: `target_disk = ""` now clears the target disk, and the all-zero `mesh_network_uuid`, which takes a machine out of its mesh network, no longer fails the apply.
+* resource/durantic_vip, resource/durantic_route: machines that were assigned or removed outside Terraform now show up as a change of `machine_uuids`, and an import reads them.
+* resource/durantic_secret, resource/durantic_variable, resource/durantic_secrets_backend: the name is sent only when it changes, so an object whose name newer control planes no longer accept can still be updated.
+* provider: an `endpoint` without a scheme or host is reported as such, and one with a path gives a warning that the path is ignored.
+
+NOTES:
+
+* resource/durantic_machine_config, resource/durantic_machine_deployment: `transit_relay_disabled` and `kubernetes_pool` need a control plane newer than `2026.10.27`. Setting one on an older control plane fails the apply. `wipe` has the same requirement; an older control plane ignores it, and the provider warns after an install with `wipe = "all"`.
+* resource/durantic_vip, resource/durantic_route: if `machine_uuids` is set and the machines were changed elsewhere, the first plan after the upgrade shows that difference, and applying it restores the configured machines.
+
 ## 1.3.0 (December 6, 2026)
 
 FEATURES:

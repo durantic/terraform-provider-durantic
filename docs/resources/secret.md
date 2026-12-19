@@ -13,17 +13,15 @@ Manages a Durantic account secret — a named sensitive value stored encrypted. 
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 # Minimal example — only required fields
 resource "durantic_secret" "minimal" {
-  name  = "my-secret"
+  name  = "MY_SECRET"
   value = var.secret_value
 }
 
 # Full example with description
 resource "durantic_secret" "example" {
-  name        = "db-password"
+  name        = "DB_PASSWORD"
   value       = var.db_password
   description = "Production database password"
 }
@@ -34,7 +32,7 @@ resource "durantic_secret" "example" {
 
 ### Required
 
-- `name` (String) Name of the secret.
+- `name` (String) Name of the secret. Letters, digits and underscores, not starting with a digit, at most 100 characters: role templates use it as `secrets.<name>`.
 - `value` (String, Sensitive) Secret value. Sensitive — stored in state but never returned by the API.
 
 ### Optional
@@ -55,8 +53,6 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 #!/bin/bash
-# Copyright (c) HashiCorp, Inc.
-
 # Note: the secret value is not returned by the API.
 # After import, set the value attribute manually in your configuration.
 terraform import durantic_secret.example <UUID>
