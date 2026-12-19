@@ -16,11 +16,6 @@ resource "durantic_machine_role" "example" {
   merge_priority = 100
   requires_mesh  = false
 
-  # Values for the configuration of the machines with this role
-  config_values = jsonencode({
-    web = { port = 8080 }
-  })
-
   template_data = <<-EOT
     #cloud-config
     packages:

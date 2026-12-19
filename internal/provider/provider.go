@@ -59,7 +59,7 @@ func (p *DuranticProvider) Metadata(ctx context.Context, req provider.MetadataRe
 func (p *DuranticProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Use the Durantic provider to manage [Durantic](https://durantic.io) " +
-			"platform infrastructure as code — machine roles and configuration, environments and rings, " +
+			"platform infrastructure as code — machine roles and configuration, " +
 			"mesh networks, routes and route policy sets, virtual IPs, registry credentials, secrets " +
 			"backends, and account secrets and variables — and to look up existing machines and images.\n\n" +
 			"Authenticate with a Durantic API token, best through the `DURANTIC_API_TOKEN` environment variable. " +
@@ -193,9 +193,6 @@ func (p *DuranticProvider) Resources(ctx context.Context) []func() resource.Reso
 		NewRoutePolicySetResource,
 		NewExternalBGPPeerResource,
 		NewImageResource,
-		NewEnvironmentResource,
-		NewRingResource,
-		NewAccountConfigResource,
 	}
 }
 
@@ -213,8 +210,6 @@ func (p *DuranticProvider) DataSources(ctx context.Context) []func() datasource.
 		NewMeshNetworkDataSource,
 		NewMachinesDataSource,
 		NewMachineRoleDataSource,
-		NewEnvironmentDataSource,
-		NewRingDataSource,
 	}
 }
 

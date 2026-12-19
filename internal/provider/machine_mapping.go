@@ -5,12 +5,14 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strings"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -108,8 +110,6 @@ func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, mo
 	model.TunnelType = types.StringValue(string(machine.GetTunnelType()))
 	model.StunEnabled = nullableBoolValue(machine.GetStunEnabledOk())
 	model.TargetDisk = keepCleared(model.TargetDisk, nullableStringValue(machine.GetTargetDiskOk()), "")
-	model.EnvironmentSlug = keepCleared(model.EnvironmentSlug, nullableStringValue(machine.GetEnvironmentSlugOk()), "")
-	model.RingSlug = keepCleared(model.RingSlug, nullableStringValue(machine.GetRingSlugOk()), "")
 	model.IsGateway = types.BoolValue(machine.GetIsGateway())
 
 	if value, ok := machine.AdditionalProperties[fieldTransitRelayDisabled].(bool); ok {
@@ -199,4 +199,11 @@ func machineUUIDsToState(ctx context.Context, current types.List, importing bool
 	list, d := types.ListValueFrom(ctx, types.StringType, uuids)
 	diags.Append(d...)
 	return list, diags
+}
+
+// addUnsupportedError reports a configured attribute the control plane ignored
+// because it predates it.
+func addUnsupportedError(diags *diag.Diagnostics, attribute string) {
+	diags.AddAttributeError(path.Root(attribute), "Attribute Not Supported by the Control Plane",
+		fmt.Sprintf("This control plane does not know %s and ignored it. Upgrade the control plane, or remove the attribute.", attribute))
 }

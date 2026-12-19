@@ -39,7 +39,6 @@ resource "durantic_machine_config" "web" {
 
 ### Read-Only
 
-- `config_values` (String) Configuration values of the machine role, as a JSON object.
 - `created_at` (String) Timestamp when the machine role was created.
 - `description` (String) Description of the machine role.
 - `forked_from_uuid` (String) UUID of the machine role this one was copied from, if any.

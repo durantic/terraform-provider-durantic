@@ -40,269 +40,6 @@ func uuidImport(address string) resource.TestStep {
 	}
 }
 
-func TestEnvironmentLifecycle(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	const address = "durantic_environment.test"
-
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: `
-resource "durantic_environment" "test" {
-  name                        = "Staging"
-  slug                        = "staging"
-  config_values               = jsonencode({ b = 1, a = { c = [1, 2] } })
-  agent_version               = "2026.12.01.000000"
-  agent_updates_paused        = true
-  agent_updates_paused_reason = "holding"
-}
-
-data "durantic_environment" "test" {
-  slug = durantic_environment.test.slug
-}`,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "promotion_order", "0"),
-					resource.TestCheckResourceAttr(address, "agent_version", "2026.12.01.000000"),
-					resource.TestCheckResourceAttr(address, "agent_updates_paused", "true"),
-					resource.TestCheckResourceAttr(address, "config_values", `{"a":{"c":[1,2]},"b":1}`),
-					resource.TestCheckResourceAttrPair("data.durantic_environment.test", "uuid", address, "uuid"),
-					resource.TestCheckResourceAttr("data.durantic_environment.test", "config_values", `{"a":{"c":[1,2]},"b":1}`),
-				),
-			},
-			uuidImport(address),
-			{
-				// Still managed but unchanged: sending the version again would restart
-				// its rollout.
-				Config: `
-resource "durantic_environment" "test" {
-  name                        = "Staging 2"
-  slug                        = "staging"
-  agent_version               = "2026.12.01.000000"
-  agent_updates_paused        = true
-  agent_updates_paused_reason = "holding"
-}`,
-				Check: func(*terraform.State) error {
-					if body := f.last(t, http.MethodPatch, pathEnvironments).Body; body["agent_version"] != nil {
-						return fmt.Errorf("an unchanged agent_version was sent: %v", body)
-					}
-					return nil
-				},
-			},
-			{
-				// The agent fields are no longer managed, so a rollout may move them.
-				PreConfig: func() {
-					f.update(pathEnvironments, map[string]any{"agent_version": "2026.12.02.000000"})
-				},
-				Config: `
-resource "durantic_environment" "test" {
-  name              = "Staging EU"
-  slug              = "staging"
-  promotion_order   = 5
-  detach_on_destroy = true
-}`,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "name", "Staging EU"),
-					resource.TestCheckResourceAttr(address, "agent_version", "2026.12.02.000000"),
-					resource.TestCheckResourceAttr(address, "config_values", "{}"),
-				),
-			},
-		},
-	})
-
-	if body := f.last(t, http.MethodPatch, pathEnvironments).Body; body["agent_version"] != nil {
-		t.Errorf("an unmanaged agent_version was sent: %v", body)
-	}
-	if query := f.last(t, http.MethodDelete, pathEnvironments).Query; query != "detach=true" {
-		t.Errorf("delete query = %q, want detach=true", query)
-	}
-}
-
-// The environment exists once the POST succeeds, so a failing PATCH must not
-// lose it: Terraform would create it again and be refused the slug.
-func TestEnvironmentCreate_AgentSettingsRefused(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	f.intercept = func(w http.ResponseWriter, r *http.Request, _ map[string]any) bool {
-		if r.Method == http.MethodPatch {
-			answerJSON(w, http.StatusBadRequest, map[string]any{"message": "no such agent version"})
-			return true
-		}
-		return false
-	}
-
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{{
-			Config: `
-resource "durantic_environment" "test" {
-  name          = "Staging"
-  slug          = "staging"
-  agent_version = "nope"
-}`,
-			ExpectError: regexp.MustCompile(`(?s)no such agent\s+version`),
-		}},
-	})
-	// The destroy at the end of the test only reaches it if it is in the state.
-	if left := len(f.collections[pathEnvironments]); left != 0 {
-		t.Errorf("%d environments left behind, want 0", left)
-	}
-}
-
-func TestRingLifecycle(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	const address = "durantic_ring.test"
-
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: `
-resource "durantic_ring" "test" {
-  name = "Canary"
-  slug = "canary"
-}
-
-data "durantic_ring" "test" {
-  slug = durantic_ring.test.slug
-}`,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "failure_count_threshold", "10"),
-					resource.TestCheckResourceAttr(address, "wave_ladder.#", "4"),
-					resource.TestCheckResourceAttrPair("data.durantic_ring.test", "uuid", address, "uuid"),
-				),
-			},
-			uuidImport(address),
-			{
-				Config: `
-resource "durantic_ring" "test" {
-  name                  = "Canary"
-  slug                  = "canary"
-  max_in_flight         = 1
-  stall_timeout_seconds = 600
-  wave_ladder = [
-    { after_seconds = 0, pct = 12.5 },
-    { after_seconds = 100 / 7, pct = 100 / 3 },
-    { after_seconds = 60, pct = 100 },
-  ]
-}`,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "max_in_flight", "1"),
-					resource.TestCheckResourceAttr(address, "wave_ladder.0.pct", "12.5"),
-				),
-			},
-		},
-	})
-
-	if query := f.last(t, http.MethodDelete, pathRings).Query; query != "" {
-		t.Errorf("delete query = %q, want none: detaching machines must be asked for", query)
-	}
-}
-
-func TestRingDestroy_Detaches(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{{Config: `
-resource "durantic_ring" "test" {
-  name              = "Canary"
-  slug              = "canary"
-  detach_on_destroy = true
-}`}},
-	})
-	if query := f.last(t, http.MethodDelete, pathRings).Query; query != "detach=true" {
-		t.Errorf("delete query = %q, want detach=true", query)
-	}
-}
-
-func TestAccountConfigLifecycle(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	f.accountConf["config_tag_pattern"] = "set-elsewhere"
-	const address = "durantic_account_config.test"
-
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: `
-resource "durantic_account_config" "test" {
-  config_repo_url               = "https://git.example.com/fleet.git"
-  config_repo_token             = "first"
-  pinned_config_release_version = "1.2.0"
-  default_config_values         = jsonencode({ ntp = ["a", "b"] })
-  vip_fabric_depth              = 2
-}`,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "id", "account"),
-					resource.TestCheckResourceAttr(address, "pinned_config_release_version", "1.2.0"),
-					resource.TestCheckResourceAttr(address, "config_tag_pattern", "set-elsewhere"),
-					func(*terraform.State) error {
-						body := f.last(t, http.MethodPatch, pathAccountConfig).Body
-						if body["config_repo_token"] != "first" {
-							return fmt.Errorf("the repository token was not sent: %v", body)
-						}
-						if _, sent := body["config_tag_pattern"]; sent {
-							return fmt.Errorf("an unset attribute was sent: %v", body)
-						}
-						return nil
-					},
-				),
-			},
-			{
-				ResourceName:            address,
-				ImportState:             true,
-				ImportStateId:           "account",
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"config_repo_token"},
-			},
-			{
-				Config: `
-resource "durantic_account_config" "test" {
-  config_repo_url               = "https://git.example.com/fleet.git"
-  config_repo_token             = "first"
-  pinned_config_release_version = ""
-}`,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "pinned_config_release_version", ""),
-					resource.TestCheckResourceAttr(address, "default_config_values", `{"ntp":["a","b"]}`),
-					func(*terraform.State) error {
-						if _, sent := f.last(t, http.MethodPatch, pathAccountConfig).Body["config_repo_token"]; sent {
-							return fmt.Errorf("an unchanged repository token was sent again")
-						}
-						return nil
-					},
-				),
-			},
-		},
-	})
-
-	if f.accountConf["config_repo_url"] != "https://git.example.com/fleet.git" {
-		t.Error("destroy changed the account's settings")
-	}
-}
-
-func TestAccountConfig_UnsupportedAttribute(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	delete(f.accountConf, "vip_fabric_depth")
-	f.intercept = func(_ http.ResponseWriter, _ *http.Request, body map[string]any) bool {
-		delete(body, "vip_fabric_depth") // ignored, like any unknown field
-		return false
-	}
-
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{{
-			Config:      `resource "durantic_account_config" "test" { vip_fabric_depth = 2 }`,
-			ExpectError: regexp.MustCompile(`Not\s+Supported`),
-		}},
-	})
-}
-
 func TestMachineConfigLifecycle(t *testing.T) {
 	f := startFakeControlPlane(t)
 	f.configureProvider(t)
@@ -319,8 +56,6 @@ func TestMachineConfigLifecycle(t *testing.T) {
 			{
 				Config: config(`
   mesh_network_uuid      = "3f0c7a52-2b8e-4d6f-9a51-0f4a7c1e9b20"
-  environment_slug       = "staging"
-  ring_slug              = "canary"
   transit_relay_disabled = true
   kubernetes_pool        = "workers"
   target_disk            = "/dev/sda"`) + `
@@ -333,26 +68,21 @@ data "durantic_machines" "all" {
   depends_on = [durantic_machine_config.test]
 }`,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "environment_slug", "staging"),
 					resource.TestCheckResourceAttr(address, "transit_relay_disabled", "true"),
 					resource.TestCheckResourceAttr(address, "is_gateway", "false"),
 					resource.TestCheckResourceAttr("data.durantic_machine.test", "kubernetes_pool", "workers"),
-					resource.TestCheckResourceAttr("data.durantic_machine.test", "ring_slug", "canary"),
 					resource.TestCheckResourceAttr("data.durantic_machines.all", "machines.#", "1"),
-					resource.TestCheckResourceAttr("data.durantic_machines.all", "machines.0.environment_slug", "staging"),
+					resource.TestCheckResourceAttr("data.durantic_machines.all", "machines.0.kubernetes_pool", "workers"),
 				),
 			},
 			{
 				// Every way of writing "none" must come back as it was written.
 				Config: config(`
   mesh_network_uuid = "00000000-0000-0000-0000-000000000000"
-  environment_slug  = ""
-  ring_slug         = ""
   kubernetes_pool   = ""
   target_disk       = ""`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(address, "mesh_network_uuid", unassignedUUID),
-					resource.TestCheckResourceAttr(address, "environment_slug", ""),
 					resource.TestCheckResourceAttr(address, "target_disk", ""),
 				),
 			},
@@ -464,7 +194,7 @@ func TestMachineDeployment_ReinstallsOnlyWhenAsked(t *testing.T) {
 		Steps: []resource.TestStep{
 			step("", 1),
 			step(`  wipe = "all"`, 1),
-			step("  stun_enabled = false\n  environment_slug = \"staging\"", 1),
+			step("  stun_enabled = false\n  kubernetes_pool = \"workers\"", 1),
 			step(`  role_names = ["web", "base"]`, 2),
 			step(`  role_names = ["base", "web"]`, 2),
 			reordered,
@@ -546,30 +276,6 @@ func TestMachineConfig_FieldsDisappear(t *testing.T) {
 	})
 }
 
-// config_values set elsewhere are sent back with every update of the role, so
-// they must not lose digits on the way.
-func TestMachineRole_KeepsLargeNumbers(t *testing.T) {
-	const values = `{"id":1234567890123456789}`
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	config := func(description string) string {
-		return fmt.Sprintf("resource \"durantic_machine_role\" \"test\" {\n  name = \"web\"\n  description = %q\n}\n", description)
-	}
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config("one")},
-			{
-				PreConfig: func() {
-					f.update(pathMachineRoles, map[string]any{"config_values": json.RawMessage(values)})
-				},
-				Config: config("two"),
-				Check:  resource.TestCheckResourceAttr("durantic_machine_role.test", "config_values", values),
-			},
-		},
-	})
-}
-
 func TestMachineRoleLifecycle(t *testing.T) {
 	f := startFakeControlPlane(t)
 	f.configureProvider(t)
@@ -600,20 +306,18 @@ resource "durantic_machine_role" "test" {
   image_uuid    = "3f0c7a52-2b8e-4d6f-9a51-0f4a7c1e9b20"
   vip_uuid      = "3f0c7a52-2b8e-4d6f-9a51-0f4a7c1e9b21"
   requires_mesh = true
-  config_values = jsonencode({ workers = 12345678901, nginx = { port = 80 } })
 }
 
 data "durantic_machine_role" "test" {
   name = durantic_machine_role.test.name
 }`,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "config_values", `{"nginx":{"port":80},"workers":12345678901}`),
 					resource.TestCheckResourceAttrPair("data.durantic_machine_role.test", "uuid", address, "uuid"),
 				),
 			},
 			uuidImport(address),
 			{
-				// Removed references are detached; removed config_values are kept.
+				// Removed references are detached.
 				Config: `
 resource "durantic_machine_role" "test" {
   name = "web"
@@ -621,7 +325,6 @@ resource "durantic_machine_role" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckNoResourceAttr(address, "image_uuid"),
 					resource.TestCheckNoResourceAttr(address, "vip_uuid"),
-					resource.TestCheckResourceAttr(address, "config_values", `{"nginx":{"port":80},"workers":12345678901}`),
 				),
 			},
 		},

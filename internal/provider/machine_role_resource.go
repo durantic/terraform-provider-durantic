@@ -20,7 +20,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -51,7 +50,6 @@ type MachineRoleResourceModel struct {
 	ForkedFromUUID    types.String `tfsdk:"forked_from_uuid"`
 	VipUUID           types.String `tfsdk:"vip_uuid"`
 	RequiredImageName types.String `tfsdk:"required_image_name"`
-	ConfigValues      types.String `tfsdk:"config_values"`
 	CreatedAt         types.String `tfsdk:"created_at"`
 	UpdatedAt         types.String `tfsdk:"updated_at"`
 }
@@ -101,13 +99,6 @@ func (r *MachineRoleResource) Schema(ctx context.Context, req resource.SchemaReq
 			"vip_uuid": schema.StringAttribute{
 				MarkdownDescription: "UUID of the VIP associated with this machine role",
 				Optional:            true,
-			},
-			"config_values": schema.StringAttribute{
-				MarkdownDescription: "Configuration values for the machines with this role, as a JSON object (use `jsonencode`). They override those of the account and the environment and are overridden by the machine's. Removing the attribute keeps the current values; set `jsonencode({})` to clear them.",
-				Optional:            true,
-				Computed:            true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-				Validators:          []validator.String{jsonObjectValidator{}},
 			},
 			"required_image_name": schema.StringAttribute{
 				MarkdownDescription: "URL of the image an official machine role requires (read-only, computed by API)",
@@ -187,15 +178,6 @@ func (r *MachineRoleResource) Create(ctx context.Context, req resource.CreateReq
 		createReq.SetVipUuid(data.VipUUID.ValueString())
 	}
 
-	if !data.ConfigValues.IsNull() && !data.ConfigValues.IsUnknown() {
-		configValues, err := jsonObjectFromPlan(data.ConfigValues)
-		if err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("config_values"), "Invalid JSON Object", err.Error())
-			return
-		}
-		createReq.SetConfigValues(configValues)
-	}
-
 	_, httpResp, err := r.client.MachineRolesAPI.
 		ControlplaneApiCreateMachineRole(ctx).
 		CreateMachineRoleSchema(*createReq).
@@ -258,15 +240,6 @@ func (r *MachineRoleResource) Update(ctx context.Context, req resource.UpdateReq
 	updateReq.SetImageUuid(data.ImageUUID.ValueString())
 	updateReq.SetVipUuid(data.VipUUID.ValueString())
 
-	if !data.ConfigValues.IsNull() && !data.ConfigValues.IsUnknown() {
-		configValues, err := jsonObjectFromPlan(data.ConfigValues)
-		if err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("config_values"), "Invalid JSON Object", err.Error())
-			return
-		}
-		updateReq.SetConfigValues(configValues)
-	}
-
 	_, httpResp, err := r.client.MachineRolesAPI.
 		ControlplaneApiUpdateMachineRole(ctx, data.UUID.ValueString()).
 		UpdateMachineRoleSchema(*updateReq).
@@ -315,8 +288,8 @@ func (r *MachineRoleResource) ImportState(ctx context.Context, req resource.Impo
 }
 
 // machineRoleFromResponse decodes the answer to a call of the generated client,
-// whose own model would round the large integers of config_values. err is the
-// error of the call; it does not matter if the request itself succeeded.
+// which may carry fields its model does not know. err is the error of the call;
+// it does not matter if the request itself succeeded.
 func machineRoleFromResponse(httpResp *http.Response, err error) (*mapMachineRoleRaw, error) {
 	if httpResp == nil || httpResp.StatusCode >= 300 {
 		return nil, errors.New(extractAPIError(httpResp, err))
@@ -345,14 +318,13 @@ type mapMachineRoleRaw struct {
 	Vip *struct {
 		UUID string `json:"uuid"`
 	} `json:"vip"`
-	IsOfficial        bool            `json:"is_official"`
-	RequiresMesh      bool            `json:"requires_mesh"`
-	ForkedFromUUID    *string         `json:"forked_from_uuid"`
-	RequiredImageName *string         `json:"required_image_name"`
-	RequiredImageURL  *string         `json:"required_image_url"`
-	ConfigValues      json.RawMessage `json:"config_values"`
-	CreatedAt         string          `json:"created_at"`
-	UpdatedAt         string          `json:"updated_at"`
+	IsOfficial        bool    `json:"is_official"`
+	RequiresMesh      bool    `json:"requires_mesh"`
+	ForkedFromUUID    *string `json:"forked_from_uuid"`
+	RequiredImageName *string `json:"required_image_name"`
+	RequiredImageURL  *string `json:"required_image_url"`
+	CreatedAt         string  `json:"created_at"`
+	UpdatedAt         string  `json:"updated_at"`
 }
 
 func mapRawToMachineRoleModel(raw *mapMachineRoleRaw, model *MachineRoleResourceModel) {
@@ -389,12 +361,6 @@ func mapRawToMachineRoleModel(raw *mapMachineRoleRaw, model *MachineRoleResource
 	} else {
 		model.RequiredImageName = types.StringNull()
 	}
-
-	configValues := raw.ConfigValues
-	if len(configValues) == 0 {
-		configValues = json.RawMessage("{}")
-	}
-	model.ConfigValues = jsonObjectToState(model.ConfigValues, configValues)
 
 	model.CreatedAt = types.StringValue(raw.CreatedAt)
 	model.UpdatedAt = types.StringValue(raw.UpdatedAt)

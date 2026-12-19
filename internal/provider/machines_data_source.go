@@ -33,8 +33,6 @@ type MachineListItemModel struct {
 	RoleNames         []string     `tfsdk:"role_names"`
 	MeshNetworkUUID   types.String `tfsdk:"mesh_network_uuid"`
 	MeshIPAddress     types.String `tfsdk:"mesh_ip_address"`
-	EnvironmentSlug   types.String `tfsdk:"environment_slug"`
-	RingSlug          types.String `tfsdk:"ring_slug"`
 	KubernetesPool    types.String `tfsdk:"kubernetes_pool"`
 	AgentVersion      types.String `tfsdk:"agent_version"`
 	IsOnline          types.Bool   `tfsdk:"is_online"`
@@ -50,8 +48,6 @@ type machineListItemAPI struct {
 	RoleNames         []string `json:"role_names"`
 	MeshNetworkUUID   *string  `json:"mesh_network_uuid"`
 	MeshIPAddress     *string  `json:"mesh_ip_address"`
-	EnvironmentSlug   *string  `json:"environment_slug"`
-	RingSlug          *string  `json:"ring_slug"`
 	KubernetesPool    *string  `json:"kubernetes_pool"`
 	AgentVersion      *string  `json:"agent_version"`
 	IsOnline          bool     `json:"is_online"`
@@ -90,8 +86,6 @@ func (d *MachinesDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 						},
 						"mesh_network_uuid":   computedString("UUID of the machine's mesh network, if any."),
 						"mesh_ip_address":     computedString("Mesh IP address of the machine, if any."),
-						"environment_slug":    computedString("Slug of the machine's environment, if any."),
-						"ring_slug":           computedString("Slug of the machine's ring, if any."),
 						"kubernetes_pool":     computedString("Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support."),
 						"agent_version":       computedString("Agent version the machine last reported, if any."),
 						"is_online":           computedBool("Whether the machine is currently online."),
@@ -128,8 +122,6 @@ func (d *MachinesDataSource) Read(ctx context.Context, req datasource.ReadReques
 			RoleNames:         roleNames,
 			MeshNetworkUUID:   types.StringPointerValue(m.MeshNetworkUUID),
 			MeshIPAddress:     types.StringPointerValue(m.MeshIPAddress),
-			EnvironmentSlug:   types.StringPointerValue(m.EnvironmentSlug),
-			RingSlug:          types.StringPointerValue(m.RingSlug),
 			KubernetesPool:    types.StringPointerValue(m.KubernetesPool),
 			AgentVersion:      types.StringPointerValue(m.AgentVersion),
 			IsOnline:          types.BoolValue(m.IsOnline),

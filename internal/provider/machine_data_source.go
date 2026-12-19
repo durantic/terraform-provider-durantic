@@ -44,8 +44,6 @@ type MachineCommonModel struct {
 	InjectAgent           types.Bool   `tfsdk:"inject_agent"`
 	TargetDisk            types.String `tfsdk:"target_disk"`
 	KexecInstaller        types.Bool   `tfsdk:"kexec_installer"`
-	EnvironmentSlug       types.String `tfsdk:"environment_slug"`
-	RingSlug              types.String `tfsdk:"ring_slug"`
 	IsGateway             types.Bool   `tfsdk:"is_gateway"`
 	TransitRelayDisabled  types.Bool   `tfsdk:"transit_relay_disabled"`
 	KubernetesPool        types.String `tfsdk:"kubernetes_pool"`
@@ -142,14 +140,6 @@ func (d *MachineDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 			},
 			"kexec_installer": schema.BoolAttribute{
 				MarkdownDescription: "Whether kexec installer is enabled for this machine.",
-				Computed:            true,
-			},
-			"environment_slug": schema.StringAttribute{
-				MarkdownDescription: "Slug of the machine's environment, if any.",
-				Computed:            true,
-			},
-			"ring_slug": schema.StringAttribute{
-				MarkdownDescription: "Slug of the machine's ring, if any.",
 				Computed:            true,
 			},
 			"is_gateway": schema.BoolAttribute{

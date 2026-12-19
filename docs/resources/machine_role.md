@@ -31,11 +31,6 @@ resource "durantic_machine_role" "example" {
   merge_priority = 100
   requires_mesh  = false
 
-  # Values for the configuration of the machines with this role
-  config_values = jsonencode({
-    web = { port = 8080 }
-  })
-
   template_data = <<-EOT
     #cloud-config
     packages:
@@ -56,7 +51,6 @@ resource "durantic_machine_role" "example" {
 
 ### Optional
 
-- `config_values` (String) Configuration values for the machines with this role, as a JSON object (use `jsonencode`). They override those of the account and the environment and are overridden by the machine's. Removing the attribute keeps the current values; set `jsonencode({})` to clear them.
 - `description` (String) Description of the machine role
 - `image_uuid` (String) UUID of the image associated with this machine role
 - `merge_priority` (Number) Merge priority for the machine role (default 100)

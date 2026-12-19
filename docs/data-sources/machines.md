@@ -15,11 +15,11 @@ Lists every machine of the account. Select machines with a `for` expression; use
 ```terraform
 data "durantic_machines" "all" {}
 
-# UUIDs of the online machines in the production environment, by hostname
-output "production_machines" {
+# UUIDs of the online machines, by hostname
+output "online_machines" {
   value = {
     for machine in data.durantic_machines.all.machines : machine.hostname => machine.uuid
-    if machine.environment_slug == "production" && machine.is_online
+    if machine.is_online
   }
 }
 ```
@@ -38,7 +38,6 @@ Read-Only:
 
 - `agent_version` (String) Agent version the machine last reported, if any.
 - `created_at` (String) Timestamp when the machine was created.
-- `environment_slug` (String) Slug of the machine's environment, if any.
 - `hostname` (String) Machine hostname.
 - `is_online` (Boolean) Whether the machine is currently online.
 - `kubernetes_pool` (String) Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support.
@@ -46,6 +45,5 @@ Read-Only:
 - `mesh_network_uuid` (String) UUID of the machine's mesh network, if any.
 - `needs_provisioning` (Boolean) Whether the machine needs provisioning.
 - `pending_config_push` (Boolean) Whether the machine has a pending config push.
-- `ring_slug` (String) Slug of the machine's ring, if any.
 - `role_names` (List of String) Names of the roles assigned to the machine.
 - `uuid` (String) Unique identifier for the machine.

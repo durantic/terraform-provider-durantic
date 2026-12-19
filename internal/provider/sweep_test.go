@@ -109,37 +109,11 @@ func testAccSweep[T any, PT interface {
 	}
 }
 
-// rolloutGroupRow is what the sweep needs of an environment or a ring.
-type rolloutGroupRow struct {
-	UUID string `json:"uuid"`
-	Name string `json:"name"`
-}
-
-func (r rolloutGroupRow) GetUuid() string { return r.UUID }
-func (r rolloutGroupRow) GetName() string { return r.Name }
-
-// testAccSweepRolloutGroups sweeps environments or rings. A crashed run may have
-// left its test machine in one, so the machines are detached.
-func testAccSweepRolloutGroups(ctx context.Context, client *durantic.APIClient, label, path string) {
-	testAccSweep[rolloutGroupRow](label,
-		func() ([]rolloutGroupRow, *http.Response, error) {
-			rows, err := listAll[rolloutGroupRow](ctx, client, path)
-			return rows, nil, err
-		},
-		func(uuid string) (*http.Response, error) {
-			return apiDo(ctx, client, http.MethodDelete, path+uuid, url.Values{"detach": {"true"}}, nil, nil)
-		},
-	)
-}
-
 // testAccSweepLeftovers removes leftover acceptance-test resources from the account
 // before the suite runs, across every type the resource tests create.
 func testAccSweepLeftovers() {
 	client := testAccAPIClientFromEnv()
 	ctx := context.Background()
-
-	testAccSweepRolloutGroups(ctx, client, "environment", pathEnvironments)
-	testAccSweepRolloutGroups(ctx, client, "ring", pathRings)
 
 	testAccSweep[durantic.MeshNetworkSchema]("mesh_network",
 		func() ([]durantic.MeshNetworkSchema, *http.Response, error) {

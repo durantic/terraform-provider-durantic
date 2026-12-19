@@ -72,9 +72,6 @@ The provider uses an OpenAPI-generated Go client:
 | `durantic_machine_config` | Manages desired configuration for an existing Durantic machine — mesh network assignment, role names, tunnel settings, and provisioning-related config flags. Destroying it does not delete the machine. |
 | `durantic_machine_deployment` | Manages configuration and OS provisioning for an existing Durantic machine — applies role, mesh, and tunnel settings and triggers a full OS install, blocking until the provision run reaches a terminal state. Only `completed` succeeds; `degraded` (OS installed but cloud-init did not apply the configuration as specified) fails the apply. Destroying it only removes it from state. |
 | `durantic_machine_role` | Manages a Durantic machine role — a named configuration template (cloud-init data, configuration values, merge priority, mesh requirement, optional VIP association) applied to machines. |
-| `durantic_environment` | Manages a Durantic environment — a group of machines such as staging or production, with its own configuration values, its place in the promotion order, and its agent version. |
-| `durantic_ring` | Manages a Durantic ring — a group of machines that take a rollout together, with the steps it widens in and the limits that pause it. |
-| `durantic_account_config` | Manages the configuration settings of the account — the configuration repository, how its tags become releases, default configuration values, and agent update policy. There is one per account; destroying it only removes it from state. |
 | `durantic_mesh_network` | Manages a Durantic mesh network — a WireGuard-based overlay network with a defined CIDR block, default flag, and route reflector mode. |
 | `durantic_route`        | Manages a Durantic route — a named set of network prefixes with optional machine associations and enable/disable control. |
 | `durantic_vip`          | Manages a Durantic Virtual IP (VIP) — an IP address with configurable health checks and optional machine associations. |
@@ -93,8 +90,6 @@ The provider uses an OpenAPI-generated Go client:
 | `durantic_machine` | Looks up an existing machine by UUID or hostname, including role, mesh (`mesh_ip_address`), public IP, and status fields. `wg_ip_address` is a deprecated alias of `mesh_ip_address`, also exposed on `durantic_machine_config` and `durantic_machine_deployment`. |
 | `durantic_machines` | Lists all machines of the account. |
 | `durantic_machine_role` | Looks up a machine role by UUID or name, among the account's own and the official ones. |
-| `durantic_environment` | Looks up an environment by UUID or slug. |
-| `durantic_ring` | Looks up a ring by UUID or slug. |
 | `durantic_image` | Looks up a single image by UUID, name, or Docker image URL. |
 | `durantic_images` | Lists all images available to the account (own and official). |
 | `durantic_vip` | Looks up a VIP by UUID or name, including health check settings and assigned machines. |
@@ -111,10 +106,8 @@ The [`examples/`](examples/) directory contains ready-to-use configurations:
 | [`examples/data-sources/durantic_machine/data-source.tf`](examples/data-sources/durantic_machine/data-source.tf) | Looking up a machine and its public/mesh IPs |
 | [`examples/data-sources/durantic_image/data-source.tf`](examples/data-sources/durantic_image/data-source.tf) | Looking up a single image by Docker image URL or name |
 | [`examples/data-sources/durantic_images/data-source.tf`](examples/data-sources/durantic_images/data-source.tf) | Listing images and filtering them by name |
-| [`examples/data-sources/durantic_machines/data-source.tf`](examples/data-sources/durantic_machines/data-source.tf) | Listing the online machines of an environment |
+| [`examples/data-sources/durantic_machines/data-source.tf`](examples/data-sources/durantic_machines/data-source.tf) | Listing the online machines |
 | [`examples/data-sources/durantic_machine_role/data-source.tf`](examples/data-sources/durantic_machine_role/data-source.tf) | Looking up a machine role and assigning it to a machine |
-| [`examples/data-sources/durantic_environment/data-source.tf`](examples/data-sources/durantic_environment/data-source.tf) | Looking up an environment by slug |
-| [`examples/data-sources/durantic_ring/data-source.tf`](examples/data-sources/durantic_ring/data-source.tf) | Looking up a ring by slug |
 | [`examples/data-sources/durantic_vip/data-source.tf`](examples/data-sources/durantic_vip/data-source.tf) | Looking up a VIP by name or UUID and attaching it to a machine role |
 | [`examples/data-sources/durantic_route_policy_set/data-source.tf`](examples/data-sources/durantic_route_policy_set/data-source.tf) | Looking up a route policy set and using it as a BGP peer's import policy |
 | [`examples/data-sources/durantic_mesh_network/data-source.tf`](examples/data-sources/durantic_mesh_network/data-source.tf) | Looking up a mesh network and assigning a machine to it |
@@ -124,12 +117,6 @@ The [`examples/`](examples/) directory contains ready-to-use configurations:
 | [`examples/resources/durantic_machine_deployment/import.sh`](examples/resources/durantic_machine_deployment/import.sh) | Importing an existing machine deployment by machine UUID |
 | [`examples/resources/durantic_machine_role/resource.tf`](examples/resources/durantic_machine_role/resource.tf) | Minimal and full machine role resource examples |
 | [`examples/resources/durantic_machine_role/import.sh`](examples/resources/durantic_machine_role/import.sh) | Importing an existing machine role by UUID |
-| [`examples/resources/durantic_environment/resource.tf`](examples/resources/durantic_environment/resource.tf) | Two environments in promotion order, and a machine placed in one |
-| [`examples/resources/durantic_environment/import.sh`](examples/resources/durantic_environment/import.sh) | Importing an existing environment by UUID |
-| [`examples/resources/durantic_ring/resource.tf`](examples/resources/durantic_ring/resource.tf) | A default ring and a ring that updates one machine at a time |
-| [`examples/resources/durantic_ring/import.sh`](examples/resources/durantic_ring/import.sh) | Importing an existing ring by UUID |
-| [`examples/resources/durantic_account_config/resource.tf`](examples/resources/durantic_account_config/resource.tf) | Releasing every version tag of a configuration repository |
-| [`examples/resources/durantic_account_config/import.sh`](examples/resources/durantic_account_config/import.sh) | Importing the account's configuration settings |
 | [`examples/resources/durantic_mesh_network/resource.tf`](examples/resources/durantic_mesh_network/resource.tf) | Minimal and full mesh network resource examples |
 | [`examples/resources/durantic_mesh_network/import.sh`](examples/resources/durantic_mesh_network/import.sh) | Importing an existing mesh network by UUID |
 | [`examples/resources/durantic_route/resource.tf`](examples/resources/durantic_route/resource.tf) | Minimal and full route resource examples |

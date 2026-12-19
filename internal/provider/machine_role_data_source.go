@@ -53,7 +53,6 @@ func (d *MachineRoleDataSource) Schema(ctx context.Context, req datasource.Schem
 			"description":   computedString("Description of the machine role."),
 			"image_uuid":    computedString("UUID of the image the machine role installs, if any."),
 			"vip_uuid":      computedString("UUID of the VIP associated with the machine role, if any."),
-			"config_values": computedString("Configuration values of the machine role, as a JSON object."),
 			"requires_mesh": schema.BoolAttribute{
 				MarkdownDescription: "Whether the machine role requires a mesh network.",
 				Computed:            true,

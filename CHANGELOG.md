@@ -2,16 +2,10 @@
 
 FEATURES:
 
-* **New Resource:** `durantic_environment`
-* **New Resource:** `durantic_ring`
-* **New Resource:** `durantic_account_config`
-* **New Data Source:** `durantic_environment`
-* **New Data Source:** `durantic_ring`
 * **New Data Source:** `durantic_machines`
 * **New Data Source:** `durantic_machine_role`
-* resource/durantic_machine_config, resource/durantic_machine_deployment, data-source/durantic_machine: new attributes `environment_slug`, `ring_slug`, `is_gateway`, `transit_relay_disabled` and `kubernetes_pool`.
+* resource/durantic_machine_config, resource/durantic_machine_deployment, data-source/durantic_machine: new attributes `is_gateway`, `transit_relay_disabled` and `kubernetes_pool`.
 * resource/durantic_machine_deployment: new `wipe` attribute, which chooses the disks an install wipes besides the target disk.
-* resource/durantic_machine_role: new `config_values` attribute.
 
 BUG FIXES:
 
@@ -27,7 +21,6 @@ BUG FIXES:
 NOTES:
 
 * resource/durantic_machine_config, resource/durantic_machine_deployment: control planes newer than `2026.10.27` accept only `/dev/disk/by-path` links as `target_disk`. Replace device names such as `/dev/sda` before upgrading the control plane, or updates of those resources fail.
-* resource/durantic_account_config: `vip_fabric_depth` needs a control plane newer than `2026.10.27`. Setting it on an older one fails the apply.
 * resource/durantic_machine_config, resource/durantic_machine_deployment: `transit_relay_disabled` and `kubernetes_pool` need a control plane newer than `2026.10.27`. Setting one on an older control plane fails the apply. `wipe` has the same requirement; an older control plane ignores it, and the provider warns after an install with `wipe = "all"`.
 * resource/durantic_vip, resource/durantic_route: if `machine_uuids` is set and the machines were changed elsewhere, the first plan after the upgrade shows that difference, and applying it restores the configured machines.
 

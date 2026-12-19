@@ -27,9 +27,6 @@ const (
 	pathMeshNetworks     = "/api/connectivity/mesh-networks/"
 	pathRoutePolicySets  = "/api/connectivity/route-policy-sets/"
 	pathVIPs             = "/api/connectivity/vips/"
-	pathEnvironments     = "/api/config/environments/"
-	pathRings            = "/api/config/rings/"
-	pathAccountConfig    = "/api/config/account"
 	headerListTotalCount = "X-Total-Count"
 )
 

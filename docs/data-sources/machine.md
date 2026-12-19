@@ -41,7 +41,6 @@ output "gateway_mesh_ip" {
 
 - `auto_update` (Boolean) Whether automatic updates are enabled for this machine.
 - `discovered_ip_addresses` (List of String) IP addresses discovered for this machine.
-- `environment_slug` (String) Slug of the machine's environment, if any.
 - `inject_agent` (Boolean) Whether agent injection is enabled for this machine.
 - `is_gateway` (Boolean) Whether the machine is a gateway of its mesh network.
 - `is_online` (Boolean) Whether this machine is currently online.
@@ -53,7 +52,6 @@ output "gateway_mesh_ip" {
 - `pending_config_push` (Boolean) Whether this machine has a pending config push.
 - `private_ip_addresses` (List of String) Private IP addresses for this machine. Contains the mesh IP when available.
 - `public_ip_addresses` (List of String) Public/selectable IP addresses for this machine. Mirrors discovered IP addresses used by the Cluster Wizard.
-- `ring_slug` (String) Slug of the machine's ring, if any.
 - `role_names` (List of String) Machine role names currently assigned to this machine.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine.
 - `target_disk` (String) Target disk configured for this machine.

@@ -157,16 +157,6 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				Optional:            true,
 				Computed:            true,
 			},
-			"environment_slug": schema.StringAttribute{
-				MarkdownDescription: "Slug of the `durantic_environment` the machine is in; `\"\"` takes it out. Changes are applied without re-provisioning.",
-				Optional:            true,
-				Computed:            true,
-			},
-			"ring_slug": schema.StringAttribute{
-				MarkdownDescription: "Slug of the `durantic_ring` the machine is in; `\"\"` takes it out. Changes are applied without re-provisioning.",
-				Optional:            true,
-				Computed:            true,
-			},
 			"is_gateway": schema.BoolAttribute{
 				MarkdownDescription: "Whether the machine is a gateway of its mesh network. Needs a mesh network. Changes are applied without re-provisioning.",
 				Optional:            true,

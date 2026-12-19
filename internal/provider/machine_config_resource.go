@@ -102,16 +102,6 @@ func (r *MachineConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Optional:            true,
 				Computed:            true,
 			},
-			"environment_slug": schema.StringAttribute{
-				MarkdownDescription: "Slug of the `durantic_environment` the machine is in; `\"\"` takes it out.",
-				Optional:            true,
-				Computed:            true,
-			},
-			"ring_slug": schema.StringAttribute{
-				MarkdownDescription: "Slug of the `durantic_ring` the machine is in; `\"\"` takes it out.",
-				Optional:            true,
-				Computed:            true,
-			},
 			"is_gateway": schema.BoolAttribute{
 				MarkdownDescription: "Whether the machine is a gateway of its mesh network. Needs a mesh network.",
 				Optional:            true,
@@ -309,17 +299,9 @@ func buildMachineUpdateRequest(ctx context.Context, data *MachineCommonModel, di
 		updateReq.SetInjectAgent(data.InjectAgent.ValueBool())
 	}
 
-	// "" clears the target disk, the environment, the ring or the pool.
+	// "" clears the target disk or the pool.
 	if !data.TargetDisk.IsNull() && !data.TargetDisk.IsUnknown() {
 		updateReq.SetTargetDisk(data.TargetDisk.ValueString())
-	}
-
-	if !data.EnvironmentSlug.IsNull() && !data.EnvironmentSlug.IsUnknown() {
-		updateReq.SetEnvironmentSlug(data.EnvironmentSlug.ValueString())
-	}
-
-	if !data.RingSlug.IsNull() && !data.RingSlug.IsUnknown() {
-		updateReq.SetRingSlug(data.RingSlug.ValueString())
 	}
 
 	if !data.IsGateway.IsNull() && !data.IsGateway.IsUnknown() {

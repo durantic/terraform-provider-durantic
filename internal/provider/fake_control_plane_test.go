@@ -29,8 +29,7 @@ type fakeControlPlane struct {
 	mu          sync.Mutex
 	collections map[string][]map[string]any
 	defaults    map[string]map[string]any // fields a create fills in
-	accountConf map[string]any
-	unpaged     bool // behave like a control plane that predates paging
+	unpaged     bool                      // behave like a control plane that predates paging
 	nextID      int
 
 	requests  []fakeRequest
@@ -51,21 +50,8 @@ func startFakeControlPlane(t *testing.T) *fakeControlPlane {
 	f := &fakeControlPlane{
 		collections: map[string][]map[string]any{},
 		defaults: map[string]map[string]any{
-			pathEnvironments: {
-				"agent_version": "", "agent_updates_paused": false, "agent_updates_paused_reason": "",
-				"config_paused": false, "machine_count": 0,
-			},
-			// No config_values: current control planes have none on a ring, while
-			// the generated client requires it.
-			pathRings:                      {"config_paused": false, "machine_count": 0},
-			pathMachineRoles:               {"is_official": false, "config_values": map[string]any{}, "required_image_url": ""},
+			pathMachineRoles:               {"is_official": false, "required_image_url": ""},
 			"/api/provisioning/variables/": {},
-		},
-		accountConf: map[string]any{
-			"auto_deploy": false, "track_config_tags": false, "config_repo_url": "", "config_tag_pattern": "",
-			"config_tag_strategy": "semver", "pinned_config_release_version": nil, "pinned_config_release_uuid": nil,
-			"default_config_values": map[string]any{}, "config_list_merge": "replace",
-			"agent_updates_gated": false, "auto_update_enabled": true, "vip_fabric_depth": 0,
 		},
 	}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
@@ -156,7 +142,7 @@ func (f *fakeControlPlane) serve(w http.ResponseWriter, r *http.Request) {
 
 	var body map[string]any
 	if raw, err := io.ReadAll(r.Body); err == nil && len(raw) > 0 {
-		if err := decodeExact(raw, &body); err != nil {
+		if err := json.Unmarshal(raw, &body); err != nil {
 			answerJSON(w, http.StatusBadRequest, map[string]any{"message": err.Error()})
 			return
 		}
@@ -168,22 +154,6 @@ func (f *fakeControlPlane) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.intercept != nil && f.intercept(w, r, body) {
-		return
-	}
-
-	if r.URL.Path == pathAccountConfig {
-		if r.Method == http.MethodPatch {
-			for name, value := range body {
-				if name == "config_repo_token" {
-					continue // write-only
-				}
-				if name == "pinned_config_release_version" && value == "" {
-					value = nil
-				}
-				f.accountConf[name] = value
-			}
-		}
-		answerJSON(w, http.StatusOK, f.accountConf)
 		return
 	}
 
@@ -239,7 +209,7 @@ func fakeMachine() map[string]any {
 		"hostname": "web-01", "role_names": []any{}, "needs_provisioning": false, "pending_config_push": false,
 		"is_online": true, "mesh_network": nil, "mesh_network_uuid": nil, "mesh_ip_address": nil,
 		"discovered_ip_addresses": []any{}, "tunnel_type": "auto", "stun_enabled": true, "auto_update": nil,
-		"inject_agent": nil, "target_disk": nil, "kexec_installer": false, "environment_slug": nil, "ring_slug": nil,
+		"inject_agent": nil, "target_disk": nil, "kexec_installer": false,
 		"is_gateway": false, "transit_relay_disabled": false, "kubernetes_pool": "",
 	}
 }
@@ -272,7 +242,7 @@ func serveMachinePatch(f *fakeControlPlane) func(http.ResponseWriter, *http.Requ
 				// The API orders roles itself, not as they were sent.
 				names, _ := value.([]any)
 				slices.SortFunc(names, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
-			case "environment_slug", "ring_slug", "target_disk":
+			case "target_disk":
 				if value == "" {
 					value = nil
 				}

@@ -50,14 +50,12 @@ resource "durantic_machine_deployment" "web" {
 ### Optional
 
 - `auto_update` (Boolean) Whether automatic agent updates are enabled. Changes are applied without re-provisioning.
-- `environment_slug` (String) Slug of the `durantic_environment` the machine is in; `""` takes it out. Changes are applied without re-provisioning.
 - `force_provision` (String) Arbitrary string. Change this value (e.g. `"v1"` → `"v2"`) to force re-provision all machines in the group without changing their config. For a single machine, use `terraform apply -replace` instead.
 - `inject_agent` (Boolean) Whether the Durantic agent is injected into the OS image during provisioning. Changes are applied without re-provisioning.
 - `is_gateway` (Boolean) Whether the machine is a gateway of its mesh network. Needs a mesh network. Changes are applied without re-provisioning.
 - `kexec_installer` (Boolean) Whether to use kexec for the installer boot (faster, skips BIOS). Disabled automatically for hardware that requires a full reboot (e.g. NVIDIA GPUs).
 - `kubernetes_pool` (String) Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `""` means the machine is never claimed. Cannot change while a cluster holds the machine. Changes are applied without re-provisioning. Needs a control plane newer than `2026.10.27`.
 - `mesh_network_uuid` (String) UUID of the mesh network to assign to this machine. `00000000-0000-0000-0000-000000000000` takes the machine out of its mesh network. Changes are applied without re-provisioning.
-- `ring_slug` (String) Slug of the `durantic_ring` the machine is in; `""` takes it out. Changes are applied without re-provisioning.
 - `role_names` (List of String) List of role names to assign to this machine. Roles define the OS image and cloud-init templates applied during provisioning. **Changing this value triggers a new provision run.** The order has no meaning: the control plane applies roles by their `merge_priority`. Removing the attribute keeps the current roles.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine. Changes are applied without re-provisioning.
 - `target_disk` (String) Target disk for OS installation, as a `/dev/disk/by-path` link, such as `/dev/disk/by-path/pci-0000:00:17.0-ata-1`. Control planes newer than `2026.10.27` refuse device names such as `/dev/sda`. `""` clears it. Takes effect on the next provision run.

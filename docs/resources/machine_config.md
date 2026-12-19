@@ -81,13 +81,11 @@ resource "durantic_machine_config" "gateway" {
 ### Optional
 
 - `auto_update` (Boolean) Whether automatic updates are enabled for this machine.
-- `environment_slug` (String) Slug of the `durantic_environment` the machine is in; `""` takes it out.
 - `inject_agent` (Boolean) Whether agent injection is enabled for this machine.
 - `is_gateway` (Boolean) Whether the machine is a gateway of its mesh network. Needs a mesh network.
 - `kexec_installer` (Boolean) Whether kexec installer is enabled for this machine.
 - `kubernetes_pool` (String) Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `""` means the machine is never claimed. Cannot change while a cluster holds the machine. Needs a control plane newer than `2026.10.27`.
 - `mesh_network_uuid` (String) UUID of the mesh network assigned to this machine. `00000000-0000-0000-0000-000000000000` takes the machine out of its mesh network.
-- `ring_slug` (String) Slug of the `durantic_ring` the machine is in; `""` takes it out.
 - `role_names` (List of String) Complete list of role names assigned to this machine.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine.
 - `target_disk` (String) Disk the OS is installed on, as a `/dev/disk/by-path` link, such as `/dev/disk/by-path/pci-0000:00:17.0-ata-1`. Control planes newer than `2026.10.27` refuse device names such as `/dev/sda`. `""` clears it.
