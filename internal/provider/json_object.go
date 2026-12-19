@@ -4,11 +4,12 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"reflect"
-	"strings"
+	"math/big"
+	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -35,12 +36,52 @@ func (v jsonObjectValidator) ValidateString(ctx context.Context, req validator.S
 	}
 }
 
+// decodeExact decodes JSON with every digit of its numbers: a float64 holds
+// integers only up to 2^53.
+func decodeExact(data []byte, out any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	return decoder.Decode(out)
+}
+
+// sameJSON compares two values decoded by decodeExact. Numbers are compared by
+// value, as 1 and 1.0 are the same number.
+func sameJSON(a, b any) bool {
+	switch a := a.(type) {
+	case map[string]any:
+		b, ok := b.(map[string]any)
+		if !ok || len(a) != len(b) {
+			return false
+		}
+		for key, value := range a {
+			other, ok := b[key]
+			if !ok || !sameJSON(value, other) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		b, ok := b.([]any)
+		return ok && slices.EqualFunc(a, b, sameJSON)
+	case json.Number:
+		b, ok := b.(json.Number)
+		return ok && (a == b || sameNumber(a.String(), b.String()))
+	default:
+		return a == b
+	}
+}
+
+func sameNumber(a, b string) bool {
+	const precision = 512 // what Terraform uses for its numbers
+	x, _, errX := big.ParseFloat(a, 10, precision, big.ToNearestEven)
+	y, _, errY := big.ParseFloat(b, 10, precision, big.ToNearestEven)
+	return errX == nil && errY == nil && x.Cmp(y) == 0
+}
+
 // jsonObjectFromPlan decodes a JSON object for a field of the generated client.
 func jsonObjectFromPlan(value types.String) (map[string]any, error) {
-	decoder := json.NewDecoder(strings.NewReader(value.ValueString()))
-	decoder.UseNumber() // keep every digit of a number
 	var object map[string]any
-	if err := decoder.Decode(&object); err != nil {
+	if err := decodeExact([]byte(value.ValueString()), &object); err != nil {
 		return nil, err
 	}
 	if object == nil {
@@ -57,13 +98,13 @@ func jsonObjectToState(current types.String, remote json.RawMessage) types.Strin
 		return types.StringNull()
 	}
 	var remoteValue any
-	if err := json.Unmarshal(remote, &remoteValue); err != nil {
+	if err := decodeExact(remote, &remoteValue); err != nil {
 		return types.StringValue(string(remote))
 	}
 	if !current.IsNull() && !current.IsUnknown() {
 		var currentValue any
-		if err := json.Unmarshal([]byte(current.ValueString()), &currentValue); err == nil &&
-			reflect.DeepEqual(currentValue, remoteValue) {
+		if err := decodeExact([]byte(current.ValueString()), &currentValue); err == nil &&
+			sameJSON(currentValue, remoteValue) {
 			return current
 		}
 	}

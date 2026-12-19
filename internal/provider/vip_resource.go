@@ -123,7 +123,7 @@ func (r *VIPResource) Schema(ctx context.Context, req resource.SchemaRequest, re
 				Default:             int64default.StaticInt64(0),
 			},
 			"machine_uuids": schema.ListAttribute{
-				MarkdownDescription: "UUIDs of machines to associate with this VIP",
+				MarkdownDescription: "UUIDs of machines to associate with this VIP. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the VIP.",
 				Optional:            true,
 				ElementType:         types.StringType,
 			},
@@ -280,9 +280,10 @@ func (r *VIPResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 }
 
 func (r *VIPResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data VIPResourceModel
+	var data, state VIPResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -306,7 +307,9 @@ func (r *VIPResource) Update(ctx context.Context, req resource.UpdateRequest, re
 			return
 		}
 		updateReq.SetMachineUuids(machineUUIDs)
-	} else {
+	} else if !state.MachineUUIDs.IsNull() {
+		// Removed from the configuration. If it was never set, Terraform does not
+		// manage the machines, and they are left alone.
 		updateReq.SetMachineUuids([]string{})
 	}
 

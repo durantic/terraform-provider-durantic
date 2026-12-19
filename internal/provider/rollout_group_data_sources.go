@@ -151,7 +151,7 @@ func (d *RingDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 				Computed:            true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"after_seconds": schema.Int64Attribute{
+						"after_seconds": schema.Float64Attribute{
 							MarkdownDescription: "Seconds after the start of the rollout.",
 							Computed:            true,
 						},

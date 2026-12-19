@@ -57,7 +57,7 @@ resource "durantic_vip" "example" {
 - `health_check_timeout_seconds` (Number) Timeout in seconds for each health check
 - `health_check_type` (String) Health check type. Valid values: `""` (disabled), `tcp`, `http`, `https`, `grpc`, `grpcs`, `exec`
 - `health_check_unhealthy_threshold` (Number) Number of consecutive failures required to mark as unhealthy
-- `machine_uuids` (List of String) UUIDs of machines to associate with this VIP
+- `machine_uuids` (List of String) UUIDs of machines to associate with this VIP. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the VIP.
 
 ### Read-Only
 

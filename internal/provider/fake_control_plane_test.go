@@ -6,6 +6,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -108,11 +109,24 @@ func (f *fakeControlPlane) addLocked(path string, object map[string]any) map[str
 	return stored
 }
 
-// update changes a stored object behind Terraform's back.
-func (f *fakeControlPlane) update(path string, index int, fields map[string]any) {
+// update changes the first stored object behind Terraform's back.
+func (f *fakeControlPlane) update(path string, fields map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	maps.Copy(f.collections[path][index], fields)
+	maps.Copy(f.collections[path][0], fields)
+}
+
+// count returns the number of requests with this method and path suffix.
+func (f *fakeControlPlane) count(method, pathSuffix string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, r := range f.requests {
+		if r.Method == method && strings.HasSuffix(r.Path, pathSuffix) {
+			n++
+		}
+	}
+	return n
 }
 
 // last returns the last request with this method whose path has this prefix.
@@ -140,8 +154,8 @@ func (f *fakeControlPlane) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 
 	var body map[string]any
-	if r.ContentLength != 0 {
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if raw, err := io.ReadAll(r.Body); err == nil && len(raw) > 0 {
+		if err := decodeExact(raw, &body); err != nil {
 			answerJSON(w, http.StatusBadRequest, map[string]any{"message": err.Error()})
 			return
 		}
@@ -227,6 +241,20 @@ func fakeMachine() map[string]any {
 		"inject_agent": nil, "target_disk": nil, "kexec_installer": false, "environment_slug": nil, "ring_slug": nil,
 		"is_gateway": false, "transit_relay_disabled": false, "kubernetes_pool": "",
 	}
+}
+
+// serveAssignedMachines stores machine_uuids as the API answers them, in
+// machines, for VIPs and routes.
+func serveAssignedMachines(_ http.ResponseWriter, _ *http.Request, body map[string]any) bool {
+	if uuids, sent := body["machine_uuids"].([]any); sent {
+		machines := []any{}
+		for _, uuid := range uuids {
+			machines = append(machines, map[string]any{"uuid": uuid, "hostname": "m"})
+		}
+		delete(body, "machine_uuids")
+		body["machines"], body["machine_count"] = machines, len(machines)
+	}
+	return false
 }
 
 // serveMachinePatch applies the rules of the machine PATCH the plain merge of

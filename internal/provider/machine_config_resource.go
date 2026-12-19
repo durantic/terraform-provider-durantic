@@ -93,7 +93,7 @@ func (r *MachineConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Computed:            true,
 			},
 			"target_disk": schema.StringAttribute{
-				MarkdownDescription: "Disk the OS is installed on, as a `/dev/disk/by-path` link or a device name. `\"\"` clears it.",
+				MarkdownDescription: "Disk the OS is installed on, as a `/dev/disk/by-path` link, such as `/dev/disk/by-path/pci-0000:00:17.0-ata-1`. Control planes newer than `2026.10.27` refuse device names such as `/dev/sda`. `\"\"` clears it.",
 				Optional:            true,
 				Computed:            true,
 			},
@@ -207,7 +207,11 @@ func (r *MachineConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	requireMachineFields(&data.MachineCommonModel, updated, &resp.Diagnostics)
 	resp.Diagnostics.Append(mapMachineResponseToCommonModel(updated, &data.MachineCommonModel)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	data.MachineUUID = data.UUID
 
 	tflog.Trace(ctx, "updated machine config")
@@ -265,7 +269,11 @@ func (r *MachineConfigResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
+	requireMachineFields(&data.MachineCommonModel, updated, &resp.Diagnostics)
 	resp.Diagnostics.Append(mapMachineResponseToCommonModel(updated, &data.MachineCommonModel)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	data.MachineUUID = data.UUID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

@@ -84,32 +84,29 @@ func (d *MachineRoleDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	var role *durantic.MachineRoleSchema
+	var role *mapMachineRoleRaw
 	if isKnownString(data.UUID) {
-		got, httpResp, err := d.client.MachineRolesAPI.
+		_, httpResp, err := d.client.MachineRolesAPI.
 			ControlplaneApiGetMachineRole(ctx, data.UUID.ValueString()).
 			Execute()
+		role, err = machineRoleFromResponse(httpResp, err)
 		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Reading Machine Role",
-				fmt.Sprintf("Could not read machine role %s: %s", data.UUID.ValueString(), extractAPIError(httpResp, err)),
-			)
+			resp.Diagnostics.AddError("Error Reading Machine Role", fmt.Sprintf("Could not read machine role %s: %s", data.UUID.ValueString(), err))
 			return
 		}
-		role = got
 	} else {
-		roles, err := listAll[durantic.MachineRoleSchema](ctx, d.client, pathMachineRoles)
+		roles, err := listAll[mapMachineRoleRaw](ctx, d.client, pathMachineRoles)
 		if err != nil {
 			resp.Diagnostics.AddError("Error Listing Machine Roles", fmt.Sprintf("Could not list machine roles: %s", err))
 			return
 		}
-		match, ok := findUniqueByName("Machine Role", data.Name.ValueString(), roles, func(r durantic.MachineRoleSchema) string { return r.GetName() }, &resp.Diagnostics)
+		match, ok := findUniqueByName("Machine Role", data.Name.ValueString(), roles, func(r mapMachineRoleRaw) string { return r.Name }, &resp.Diagnostics)
 		if !ok {
 			return
 		}
 		role = &match
 	}
 
-	mapMachineRoleToModel(role, &data)
+	mapRawToMachineRoleModel(role, &data)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

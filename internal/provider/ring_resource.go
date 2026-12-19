@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -58,12 +60,12 @@ type RingResourceModel struct {
 
 // waveStep is one step of a ring's wave ladder, in Terraform and in the API.
 type waveStep struct {
-	AfterSeconds int64   `tfsdk:"after_seconds" json:"after_seconds"`
+	AfterSeconds float64 `tfsdk:"after_seconds" json:"after_seconds"`
 	Pct          float64 `tfsdk:"pct" json:"pct"`
 }
 
 var waveStepType = types.ObjectType{AttrTypes: map[string]attr.Type{
-	"after_seconds": types.Int64Type,
+	"after_seconds": types.Float64Type,
 	"pct":           types.Float64Type,
 }}
 
@@ -74,7 +76,7 @@ func defaultWaveLadder() types.List {
 	steps := make([]attr.Value, 0, 4)
 	for _, step := range []waveStep{{0, 1}, {300, 10}, {1800, 50}, {7200, 100}} {
 		steps = append(steps, types.ObjectValueMust(waveStepType.AttrTypes, map[string]attr.Value{
-			"after_seconds": types.Int64Value(step.AfterSeconds),
+			"after_seconds": types.Float64Value(step.AfterSeconds),
 			"pct":           types.Float64Value(step.Pct),
 		}))
 	}
@@ -127,6 +129,7 @@ func (r *RingResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(10),
+				Validators:          []validator.Int64{int64RangeValidator{min: 0, max: math.MaxInt32}},
 			},
 			"wave_ladder": schema.ListNestedAttribute{
 				MarkdownDescription: "Steps in which a rollout reaches the ring: from `after_seconds` after its start, `pct` percent of the machines are eligible. Defaults to 1% at once, 10% after 5 minutes, 50% after 30 minutes and 100% after 2 hours.",
@@ -135,7 +138,7 @@ func (r *RingResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 				Default:             listdefault.StaticValue(defaultWaveLadder()),
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"after_seconds": schema.Int64Attribute{
+						"after_seconds": schema.Float64Attribute{
 							MarkdownDescription: "Seconds after the start of the rollout.",
 							Required:            true,
 						},
@@ -151,18 +154,21 @@ func (r *RingResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(0),
+				Validators:          []validator.Int64{int64RangeValidator{min: 0, max: math.MaxInt16}},
 			},
 			"min_settle_seconds": schema.Int64Attribute{
 				MarkdownDescription: "How long a machine keeps its place under `max_in_flight` after it applied a release. Defaults to `0`.",
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(0),
+				Validators:          []validator.Int64{int64RangeValidator{min: 0, max: math.MaxInt32}},
 			},
 			"stall_timeout_seconds": schema.Int64Attribute{
 				MarkdownDescription: "Halt the rollout in this ring when a machine holds its place for longer than this. Needs `max_in_flight` above `0`. Defaults to `0`, which is off.",
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(0),
+				Validators:          []validator.Int64{int64RangeValidator{min: 0, max: math.MaxInt32}},
 			},
 			"detach_on_destroy": schema.BoolAttribute{
 				MarkdownDescription: "Whether destroying the ring takes the machines still in it out of it. With `false`, the default, the destroy fails while a machine is in the ring. Destroying a `durantic_machine_config` leaves its machine where it is, so set this to `true` to destroy both together. Applies to the next destroy once it is in the state.",

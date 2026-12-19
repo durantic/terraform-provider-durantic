@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 
@@ -102,6 +103,7 @@ func (r *EnvironmentResource) Schema(ctx context.Context, req resource.SchemaReq
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(0),
+				Validators:          []validator.Int64{int64RangeValidator{min: 0, max: math.MaxInt32}},
 			},
 			"config_values": schema.StringAttribute{
 				MarkdownDescription: "Configuration values for the machines of this environment, as a JSON object (use `jsonencode`). They override the account's values and are overridden by those of roles and machines. Defaults to `{}`.",

@@ -6,7 +6,10 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -193,42 +196,16 @@ func (r *MachineRoleResource) Create(ctx context.Context, req resource.CreateReq
 		createReq.SetConfigValues(configValues)
 	}
 
-	machineRole, httpResp, err := r.client.MachineRolesAPI.
+	_, httpResp, err := r.client.MachineRolesAPI.
 		ControlplaneApiCreateMachineRole(ctx).
 		CreateMachineRoleSchema(*createReq).
 		Execute()
-
+	machineRole, err := machineRoleFromResponse(httpResp, err)
 	if err != nil {
-		if httpResp != nil && httpResp.StatusCode >= 300 {
-			resp.Diagnostics.AddError(
-				"Error Creating Machine Role",
-				fmt.Sprintf("Could not create machine role, unexpected error: %s", extractAPIError(httpResp, err)),
-			)
-			return
-		}
-		// 2xx with deserialization error — parse raw body manually
-		if apiErr, ok := err.(*durantic.GenericOpenAPIError); ok {
-			var raw mapMachineRoleRaw
-			if jsonErr := json.Unmarshal(apiErr.Body(), &raw); jsonErr != nil {
-				resp.Diagnostics.AddError(
-					"Error Creating Machine Role",
-					fmt.Sprintf("Could not parse machine role response: %s", jsonErr),
-				)
-				return
-			}
-			mapRawToMachineRoleModel(&raw, &data)
-			tflog.Trace(ctx, "created machine role")
-			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-			return
-		}
-		resp.Diagnostics.AddError(
-			"Error Creating Machine Role",
-			fmt.Sprintf("Could not create machine role, unexpected error: %s", extractAPIError(httpResp, err)),
-		)
+		resp.Diagnostics.AddError("Error Creating Machine Role", fmt.Sprintf("Could not create machine role: %s", err))
 		return
 	}
-
-	mapMachineRoleToModel(machineRole, &data)
+	mapRawToMachineRoleModel(machineRole, &data)
 
 	tflog.Trace(ctx, "created machine role")
 
@@ -244,33 +221,19 @@ func (r *MachineRoleResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	machineRole, httpResp, err := r.client.MachineRolesAPI.
+	_, httpResp, err := r.client.MachineRolesAPI.
 		ControlplaneApiGetMachineRole(ctx, data.UUID.ValueString()).
 		Execute()
-
-	if err != nil {
-		if httpResp != nil && httpResp.StatusCode == 404 {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		if httpResp != nil && httpResp.StatusCode < 300 {
-			if apiErr, ok := err.(*durantic.GenericOpenAPIError); ok {
-				var raw mapMachineRoleRaw
-				if jsonErr := json.Unmarshal(apiErr.Body(), &raw); jsonErr == nil {
-					mapRawToMachineRoleModel(&raw, &data)
-					resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-					return
-				}
-			}
-		}
-		resp.Diagnostics.AddError(
-			"Error Reading Machine Role",
-			fmt.Sprintf("Could not read machine role %s: %s", data.UUID.ValueString(), extractAPIError(httpResp, err)),
-		)
+	if isNotFound(httpResp) {
+		resp.State.RemoveResource(ctx)
 		return
 	}
-
-	mapMachineRoleToModel(machineRole, &data)
+	machineRole, err := machineRoleFromResponse(httpResp, err)
+	if err != nil {
+		resp.Diagnostics.AddError("Error Reading Machine Role", fmt.Sprintf("Could not read machine role %s: %s", data.UUID.ValueString(), err))
+		return
+	}
+	mapRawToMachineRoleModel(machineRole, &data)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -304,30 +267,16 @@ func (r *MachineRoleResource) Update(ctx context.Context, req resource.UpdateReq
 		updateReq.SetConfigValues(configValues)
 	}
 
-	machineRole, httpResp, err := r.client.MachineRolesAPI.
+	_, httpResp, err := r.client.MachineRolesAPI.
 		ControlplaneApiUpdateMachineRole(ctx, data.UUID.ValueString()).
 		UpdateMachineRoleSchema(*updateReq).
 		Execute()
-
+	machineRole, err := machineRoleFromResponse(httpResp, err)
 	if err != nil {
-		if httpResp != nil && httpResp.StatusCode < 300 {
-			if apiErr, ok := err.(*durantic.GenericOpenAPIError); ok {
-				var raw mapMachineRoleRaw
-				if jsonErr := json.Unmarshal(apiErr.Body(), &raw); jsonErr == nil {
-					mapRawToMachineRoleModel(&raw, &data)
-					resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-					return
-				}
-			}
-		}
-		resp.Diagnostics.AddError(
-			"Error Updating Machine Role",
-			fmt.Sprintf("Could not update machine role %s: %s", data.UUID.ValueString(), extractAPIError(httpResp, err)),
-		)
+		resp.Diagnostics.AddError("Error Updating Machine Role", fmt.Sprintf("Could not update machine role %s: %s", data.UUID.ValueString(), err))
 		return
 	}
-
-	mapMachineRoleToModel(machineRole, &data)
+	mapRawToMachineRoleModel(machineRole, &data)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -365,62 +314,25 @@ func (r *MachineRoleResource) ImportState(ctx context.Context, req resource.Impo
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
 }
 
-// Helper function to map API schema to Terraform model.
-func mapMachineRoleToModel(role *durantic.MachineRoleSchema, model *MachineRoleResourceModel) {
-	model.UUID = types.StringValue(role.GetUuid())
-	model.Name = types.StringValue(role.GetName())
-	model.MergePriority = types.Int64Value(int64(role.GetMergePriority()))
-	model.TemplateData = types.StringValue(role.GetTemplateData())
-	model.Description = types.StringValue(role.GetDescription())
-
-	imageRef, ok := role.GetImageOk()
-	if ok && imageRef != nil {
-		model.ImageUUID = types.StringValue(imageRef.GetUuid())
-	} else {
-		model.ImageUUID = types.StringNull()
+// machineRoleFromResponse decodes the answer to a call of the generated client,
+// whose own model would round the large integers of config_values. err is the
+// error of the call; it does not matter if the request itself succeeded.
+func machineRoleFromResponse(httpResp *http.Response, err error) (*mapMachineRoleRaw, error) {
+	if httpResp == nil || httpResp.StatusCode >= 300 {
+		return nil, errors.New(extractAPIError(httpResp, err))
 	}
-
-	model.RequiresMesh = types.BoolValue(role.GetRequiresMesh())
-	model.IsOfficial = types.BoolValue(role.GetIsOfficial())
-
-	forkedFrom, ok := role.GetForkedFromUuidOk()
-	if ok && forkedFrom != nil {
-		model.ForkedFromUUID = types.StringValue(*forkedFrom)
-	} else {
-		model.ForkedFromUUID = types.StringNull()
+	body, err := io.ReadAll(httpResp.Body)
+	if err != nil {
+		return nil, err
 	}
-
-	vipRef, ok := role.GetVipOk()
-	if ok && vipRef != nil {
-		model.VipUUID = types.StringValue(vipRef.GetUuid())
-	} else {
-		model.VipUUID = types.StringNull()
+	var role mapMachineRoleRaw
+	if err := json.Unmarshal(body, &role); err != nil {
+		return nil, fmt.Errorf("could not parse the response: %w", err)
 	}
-
-	// The API field is `required_image_url` now; `required_image_name` is gone.
-	// Populate the existing attribute from the URL, which is exactly what the
-	// hand-written raw path in `mapRawToMachineRoleModel` already does -- it has
-	// fallen back to `required_image_url` for a while. Matching it here keeps the
-	// two paths agreeing rather than introducing a second answer, and needs no
-	// change to the published attribute.
-	if role.HasRequiredImageUrl() {
-		model.RequiredImageName = types.StringValue(role.GetRequiredImageUrl())
-	} else {
-		model.RequiredImageName = types.StringNull()
-	}
-
-	configValues, err := json.Marshal(role.GetConfigValues())
-	if err != nil || !role.HasConfigValues() {
-		configValues = []byte("{}")
-	}
-	model.ConfigValues = jsonObjectToState(model.ConfigValues, configValues)
-
-	model.CreatedAt = types.StringValue(role.GetCreatedAt())
-	model.UpdatedAt = types.StringValue(role.GetUpdatedAt())
+	return &role, nil
 }
 
-// mapMachineRoleRaw is a tolerant JSON struct for parsing API responses
-// that may contain fields not yet in the generated client model.
+// mapMachineRoleRaw is a machine role as the API answers it.
 type mapMachineRoleRaw struct {
 	UUID          string `json:"uuid"`
 	Name          string `json:"name"`

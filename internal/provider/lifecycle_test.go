@@ -73,9 +73,27 @@ data "durantic_environment" "test" {
 			},
 			uuidImport(address),
 			{
+				// Still managed but unchanged: sending the version again would restart
+				// its rollout.
+				Config: `
+resource "durantic_environment" "test" {
+  name                        = "Staging 2"
+  slug                        = "staging"
+  agent_version               = "2026.12.01.000000"
+  agent_updates_paused        = true
+  agent_updates_paused_reason = "holding"
+}`,
+				Check: func(*terraform.State) error {
+					if body := f.last(t, http.MethodPatch, pathEnvironments).Body; body["agent_version"] != nil {
+						return fmt.Errorf("an unchanged agent_version was sent: %v", body)
+					}
+					return nil
+				},
+			},
+			{
 				// The agent fields are no longer managed, so a rollout may move them.
 				PreConfig: func() {
-					f.update(pathEnvironments, 0, map[string]any{"agent_version": "2026.12.02.000000"})
+					f.update(pathEnvironments, map[string]any{"agent_version": "2026.12.02.000000"})
 				},
 				Config: `
 resource "durantic_environment" "test" {
@@ -179,6 +197,23 @@ resource "durantic_ring" "test" {
 
 	if query := f.last(t, http.MethodDelete, pathRings).Query; query != "" {
 		t.Errorf("delete query = %q, want none: detaching machines must be asked for", query)
+	}
+}
+
+func TestRingDestroy_Detaches(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{Config: `
+resource "durantic_ring" "test" {
+  name              = "Canary"
+  slug              = "canary"
+  detach_on_destroy = true
+}`}},
+	})
+	if query := f.last(t, http.MethodDelete, pathRings).Query; query != "detach=true" {
+		t.Errorf("delete query = %q, want detach=true", query)
 	}
 }
 
@@ -352,12 +387,10 @@ func (p *fastPollingProvider) Resources(context.Context) []func() fwresource.Res
 	return []func() fwresource.Resource{func() fwresource.Resource { return newTestDeploymentResource() }}
 }
 
-func TestMachineDeployment_Wipe(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	machine := f.add(pathMachines, fakeMachine())
+// serveProvisions answers provision runs that complete at once.
+func serveProvisions(f *fakeControlPlane, machine map[string]any) func(http.ResponseWriter, *http.Request, map[string]any) bool {
 	patch := serveMachinePatch(f)
-	f.intercept = func(w http.ResponseWriter, r *http.Request, body map[string]any) bool {
+	return func(w http.ResponseWriter, r *http.Request, body map[string]any) bool {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/provision"):
 			answerJSON(w, http.StatusOK, map[string]any{"provision_uuid": "p-1"})
@@ -372,11 +405,20 @@ func TestMachineDeployment_Wipe(t *testing.T) {
 		}
 		return true
 	}
+}
+
+var fastPollingFactories = map[string]func() (tfprotov6.ProviderServer, error){
+	"durantic": providerserver.NewProtocol6WithError(&fastPollingProvider{}),
+}
+
+func TestMachineDeployment_Wipe(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	machine := f.add(pathMachines, fakeMachine())
+	f.intercept = serveProvisions(f, machine)
 
 	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
-			"durantic": providerserver.NewProtocol6WithError(&fastPollingProvider{}),
-		},
+		ProtoV6ProviderFactories: fastPollingFactories,
 		Steps: []resource.TestStep{{
 			Config: fmt.Sprintf(`
 resource "durantic_machine_deployment" "test" {
@@ -391,6 +433,112 @@ resource "durantic_machine_deployment" "test" {
 	if want := map[string]any{"mode": "rebuild", "wipe": "all"}; !reflect.DeepEqual(body, want) {
 		t.Errorf("provision request = %v, want %v", body, want)
 	}
+}
+
+// Only role_names, force_provision and the machine may reinstall it, also when
+// role_names is not set.
+func TestMachineDeployment_ReinstallsOnlyWhenAsked(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	machine := f.add(pathMachines, fakeMachine())
+	f.intercept = serveProvisions(f, machine)
+	step := func(attributes string, wantInstalls int) resource.TestStep {
+		return resource.TestStep{
+			Config: fmt.Sprintf("resource \"durantic_machine_deployment\" \"test\" {\n  machine_uuid = %q\n%s\n}\n", machine["uuid"], attributes),
+			Check: func(*terraform.State) error {
+				if got := f.count(http.MethodPost, "/provision"); got != wantInstalls {
+					return fmt.Errorf("%d installs after %q, want %d", got, attributes, wantInstalls)
+				}
+				return nil
+			},
+		}
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: fastPollingFactories,
+		Steps: []resource.TestStep{
+			step("", 1),
+			step(`  wipe = "all"`, 1),
+			step("  stun_enabled = false\n  environment_slug = \"staging\"", 1),
+			step(`  role_names = ["web"]`, 2),
+			step("", 2),
+			step(`  force_provision = "v2"`, 3),
+		},
+	})
+}
+
+func TestMachineDeployment_UnsupportedAttributeDoesNotInstall(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	machine := f.add(pathMachines, fakeMachine())
+	delete(machine, fieldTransitRelayDisabled)
+	f.intercept = serveProvisions(f, machine)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: fastPollingFactories,
+		Steps: []resource.TestStep{{
+			Config: fmt.Sprintf(`
+resource "durantic_machine_deployment" "test" {
+  machine_uuid           = %q
+  transit_relay_disabled = true
+}`, machine["uuid"]),
+			ExpectError: regexp.MustCompile(`Not\s+Supported`),
+		}},
+	})
+	if got := f.count(http.MethodPost, "/provision"); got != 0 {
+		t.Errorf("%d installs, want 0", got)
+	}
+}
+
+// A control plane rolled back to a version without the newer fields must not
+// block plans of configurations that never set them.
+func TestMachineConfig_FieldsDisappear(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	machine := f.add(pathMachines, fakeMachine())
+	f.intercept = serveMachinePatch(f)
+	config := fmt.Sprintf("resource \"durantic_machine_config\" \"test\" {\n  machine_uuid = %q\n}\n", machine["uuid"])
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config, Check: resource.TestCheckResourceAttr("durantic_machine_config.test", "kubernetes_pool", "")},
+			{
+				PreConfig: func() {
+					f.mu.Lock()
+					defer f.mu.Unlock()
+					delete(machine, fieldTransitRelayDisabled)
+					delete(machine, fieldKubernetesPool)
+				},
+				Config: config,
+				Check:  resource.TestCheckNoResourceAttr("durantic_machine_config.test", "kubernetes_pool"),
+			},
+		},
+	})
+}
+
+// config_values set elsewhere are sent back with every update of the role, so
+// they must not lose digits on the way.
+func TestMachineRole_KeepsLargeNumbers(t *testing.T) {
+	const values = `{"id":1234567890123456789}`
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	config := func(description string) string {
+		return fmt.Sprintf("resource \"durantic_machine_role\" \"test\" {\n  name = \"web\"\n  description = %q\n}\n", description)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config("one")},
+			{
+				PreConfig: func() {
+					f.update(pathMachineRoles, map[string]any{"config_values": json.RawMessage(values)})
+				},
+				Config: config("two"),
+				Check:  resource.TestCheckResourceAttr("durantic_machine_role.test", "config_values", values),
+			},
+		},
+	})
 }
 
 func TestMachineRoleLifecycle(t *testing.T) {
@@ -451,23 +599,38 @@ resource "durantic_machine_role" "test" {
 	})
 }
 
-// A variable named before the control plane restricted names can still change.
-func TestVariableUpdate_KeepsOldName(t *testing.T) {
-	const path = "/api/provisioning/variables/"
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	config := func(value string) string {
-		return fmt.Sprintf("resource \"durantic_variable\" \"test\" {\n  name  = \"old-name\"\n  value = %q\n}\n", value)
+// An object named before the control plane restricted names can still change.
+func TestUpdate_SendsOnlyAChangedName(t *testing.T) {
+	cases := map[string]struct{ path, attributes string }{
+		"variable":        {"/api/provisioning/variables/", "value = %q"},
+		"secret":          {"/api/provisioning/secrets/", "value = %q"},
+		"secrets_backend": {"/api/provisioning/secrets-backends/", "backend_type = \"http\"\n  url = \"https://%s.example.com\""},
 	}
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config("one")},
-			{Config: config("two"), Check: resource.TestCheckResourceAttr("durantic_variable.test", "value", "two")},
-		},
-	})
-	if body := f.last(t, http.MethodPatch, path).Body; body["name"] != nil {
-		t.Errorf("an unchanged name was sent: %v", body)
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := startFakeControlPlane(t)
+			f.configureProvider(t)
+			f.defaults[c.path] = map[string]any{"has_credential": false, "enabled": true, "config": map[string]any{}, "ca_cert": ""}
+			config := func(objectName, value string) string {
+				return fmt.Sprintf("resource \"durantic_%s\" \"test\" {\n  name = %q\n  %s\n}\n", name, objectName, fmt.Sprintf(c.attributes, value))
+			}
+			sentName := func(want any) resource.TestCheckFunc {
+				return func(*terraform.State) error {
+					if got := f.last(t, http.MethodPatch, c.path).Body["name"]; got != want {
+						return fmt.Errorf("sent name %v, want %v", got, want)
+					}
+					return nil
+				}
+			}
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: config("old-name", "one")},
+					{Config: config("old-name", "two"), Check: sentName(nil)},
+					{Config: config("new_name", "two"), Check: sentName("new_name")},
+				},
+			})
+		})
 	}
 }
 
@@ -510,44 +673,64 @@ func TestMachineFieldsUnknownToClient(t *testing.T) {
 	}
 }
 
-// The API answers a VIP's machines as objects. Machines changed elsewhere must
-// show up, and an imported VIP must keep the ones it has.
-func TestVIPLifecycle_Machines(t *testing.T) {
-	f := startFakeControlPlane(t)
-	f.configureProvider(t)
-	f.intercept = func(_ http.ResponseWriter, r *http.Request, body map[string]any) bool {
-		if uuids, sent := body["machine_uuids"].([]any); sent {
-			machines := []any{}
-			for _, uuid := range uuids {
-				machines = append(machines, map[string]any{"uuid": uuid, "hostname": "m"})
+// The API answers the machines of a VIP or route as objects. Machines changed
+// elsewhere must show up, an imported object must keep the ones it has, and an
+// object whose machines are not managed must not lose them.
+func TestMachineUUIDsLifecycle(t *testing.T) {
+	for name, path := range map[string]string{"vip": pathVIPs, "route": "/api/connectivity/routes/"} {
+		t.Run(name, func(t *testing.T) {
+			f := startFakeControlPlane(t)
+			f.configureProvider(t)
+			f.intercept = serveAssignedMachines
+			address := "durantic_" + name + ".test"
+			attributes := map[string]string{"vip": `address = "10.0.0.1"`, "route": `prefixes = ["10.1.0.0/24"]`}[name]
+			config := func(objectName, machines string) string {
+				return fmt.Sprintf("resource \"durantic_%s\" \"test\" {\n  name = %q\n  %s\n  %s\n}\n", name, objectName, attributes, machines)
 			}
-			delete(body, "machine_uuids")
-			body["machines"], body["machine_count"] = machines, len(machines)
-		}
-		return false
-	}
-	const address = "durantic_vip.test"
-	config := `
-resource "durantic_vip" "test" {
-  name          = "web"
-  address       = "10.0.0.1"
-  machine_uuids = ["b", "a"]
-}`
+			managed := config("web", `machine_uuids = ["B", "a"]`)
+			machineA := map[string]any{"uuid": "a", "hostname": "m"}
 
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config},
-			uuidImport(address),
-			{
-				PreConfig: func() {
-					f.update(pathVIPs, 0, map[string]any{"machines": []any{map[string]any{"uuid": "a", "hostname": "m"}}})
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: managed},
+					uuidImport(address),
+					{
+						// The API answers UUIDs in lowercase and in its own order.
+						PreConfig: func() {
+							f.update(path, map[string]any{"machines": []any{machineA, map[string]any{"uuid": "b", "hostname": "m"}}})
+						},
+						Config:   managed,
+						PlanOnly: true,
+					},
+					{
+						PreConfig:          func() { f.update(path, map[string]any{"machines": []any{machineA}}) },
+						RefreshState:       true,
+						ExpectNonEmptyPlan: true,
+						Check:              resource.TestCheckResourceAttr(address, "machine_uuids.#", "1"),
+					},
+					{Config: managed, Check: resource.TestCheckResourceAttr(address, "machine_uuids.0", "B")},
+					{
+						Config: config("web", ""),
+						Check: func(*terraform.State) error {
+							if uuids, sent := f.last(t, http.MethodPatch, path).Body["machines"].([]any); !sent || len(uuids) != 0 {
+								return fmt.Errorf("removing machine_uuids did not take the machines off")
+							}
+							return nil
+						},
+					},
+					{
+						PreConfig: func() { f.update(path, map[string]any{"machines": []any{machineA}}) },
+						Config:    config("renamed", ""),
+						Check: func(*terraform.State) error {
+							if _, sent := f.last(t, http.MethodPatch, path).Body["machines"]; sent {
+								return fmt.Errorf("an update sent machines that are not managed")
+							}
+							return nil
+						},
+					},
 				},
-				RefreshState:       true,
-				ExpectNonEmptyPlan: true,
-				Check:              resource.TestCheckResourceAttr(address, "machine_uuids.#", "1"),
-			},
-			{Config: config, Check: resource.TestCheckResourceAttr(address, "machine_uuids.0", "b")},
-		},
-	})
+			})
+		})
+	}
 }

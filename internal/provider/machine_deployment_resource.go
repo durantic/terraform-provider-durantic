@@ -83,7 +83,7 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				},
 			},
 			"wipe": schema.StringAttribute{
-				MarkdownDescription: "Which disks the install wipes besides the target disk: `system`, the control plane's default, wipes the disks that hold a system left behind; `all` wipes **every other local disk, including data disks**. Disks attached over USB, iSCSI or Fibre Channel are never wiped. Takes effect on the next provision run; changing it does not start one. Needs a control plane newer than `2026.10.27`; an older one ignores it.",
+				MarkdownDescription: "Which disks the install wipes besides the target disk: `system`, the control plane's default, wipes the disks that hold a system left behind; `all` also wipes **the other local disks, including data disks**. Disks attached over USB, iSCSI or Fibre Channel, removable media and instance storage are never wiped. Takes effect on the next provision run; changing it does not start one. Needs a control plane newer than `2026.10.27`; an older one ignores it.",
 				Optional:            true,
 				Validators:          []validator.String{oneOfValidator{values: []string{"system", "all"}}},
 			},
@@ -114,11 +114,14 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				Computed:            true,
 			},
 			"role_names": schema.ListAttribute{
-				MarkdownDescription: "List of role names to assign to this machine. Roles define the OS image and cloud-init templates applied during provisioning. **Changing this value triggers a new provision run.**",
+				MarkdownDescription: "List of role names to assign to this machine. Roles define the OS image and cloud-init templates applied during provisioning. **Changing this value triggers a new provision run.** Removing it keeps the current roles.",
 				ElementType:         types.StringType,
 				Optional:            true,
 				Computed:            true,
 				PlanModifiers: []planmodifier.List{
+					// Without this, an unset list is unknown in every plan that changes
+					// anything, which counts as a change and reinstalls the machine.
+					listplanmodifier.UseStateForUnknown(),
 					listplanmodifier.RequiresReplace(),
 				},
 			},
@@ -148,7 +151,7 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				Computed:            true,
 			},
 			"target_disk": schema.StringAttribute{
-				MarkdownDescription: "Target disk for OS installation, as a `/dev/disk/by-path` link or a device name (e.g. `/dev/sda`). `\"\"` clears it. Takes effect on the next provision run.",
+				MarkdownDescription: "Target disk for OS installation, as a `/dev/disk/by-path` link, such as `/dev/disk/by-path/pci-0000:00:17.0-ata-1`. Control planes newer than `2026.10.27` refuse device names such as `/dev/sda`. `\"\"` clears it. Takes effect on the next provision run.",
 				Optional:            true,
 				Computed:            true,
 			},
@@ -262,7 +265,11 @@ func (r *MachineDeploymentResource) Create(ctx context.Context, req resource.Cre
 		)
 		return
 	}
+	requireMachineFields(&data.MachineCommonModel, updated, &resp.Diagnostics)
 	resp.Diagnostics.Append(mapMachineResponseToCommonModel(updated, &data.MachineCommonModel)...)
+	if resp.Diagnostics.HasError() {
+		return // before the install: the machine is not configured as planned
+	}
 	data.UUID = data.MachineUUID
 
 	// Step 2: trigger provision (rebuild mode)
@@ -384,7 +391,11 @@ func (r *MachineDeploymentResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
+	requireMachineFields(&data.MachineCommonModel, updated, &resp.Diagnostics)
 	resp.Diagnostics.Append(mapMachineResponseToCommonModel(updated, &data.MachineCommonModel)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	data.UUID = data.MachineUUID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

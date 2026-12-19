@@ -5,8 +5,10 @@ package provider
 
 import (
 	"context"
+	"strings"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -39,6 +41,20 @@ const (
 
 // unassignedUUID is what the API takes for "no mesh network".
 const unassignedUUID = "00000000-0000-0000-0000-000000000000"
+
+// requireMachineFields reports planned attributes that the control plane
+// ignored because it predates them. Call it with the plan, before mapping the
+// answer onto it. A read maps a missing field to null instead.
+func requireMachineFields(planned *MachineCommonModel, machine *durantic.MachineResponseSchema, diags *diag.Diagnostics) {
+	for field, value := range map[string]attr.Value{
+		fieldTransitRelayDisabled: planned.TransitRelayDisabled,
+		fieldKubernetesPool:       planned.KubernetesPool,
+	} {
+		if _, ok := machine.AdditionalProperties[field]; !ok && !value.IsNull() && !value.IsUnknown() {
+			addUnsupportedError(diags, field)
+		}
+	}
+}
 
 // keepCleared returns value, or the configured way of writing "none" when the
 // API answers null for it: Terraform requires an applied value to come back as
@@ -75,17 +91,11 @@ func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, mo
 	if value, ok := machine.AdditionalProperties[fieldTransitRelayDisabled].(bool); ok {
 		model.TransitRelayDisabled = types.BoolValue(value)
 	} else {
-		if !model.TransitRelayDisabled.IsNull() && !model.TransitRelayDisabled.IsUnknown() {
-			addUnsupportedError(&diags, fieldTransitRelayDisabled)
-		}
 		model.TransitRelayDisabled = types.BoolNull()
 	}
 	if value, ok := machine.AdditionalProperties[fieldKubernetesPool].(string); ok {
 		model.KubernetesPool = types.StringValue(value)
 	} else {
-		if !model.KubernetesPool.IsNull() && !model.KubernetesPool.IsUnknown() {
-			addUnsupportedError(&diags, fieldKubernetesPool)
-		}
 		model.KubernetesPool = types.StringNull()
 	}
 	model.AutoUpdate = nullableBoolValue(machine.GetAutoUpdateOk())
@@ -139,20 +149,21 @@ func machineUUIDsToState(ctx context.Context, current types.List, importing bool
 	}
 	assigned := make(map[string]bool, len(machines))
 	for _, machine := range machines {
-		assigned[machine.GetUuid()] = true
+		assigned[strings.ToLower(machine.GetUuid())] = true
 	}
 
 	uuids := make([]string, 0, len(machines))
 	for _, uuid := range known {
-		if assigned[uuid] {
+		// Keep the configured spelling: UUIDs are equal in any letter case.
+		if key := strings.ToLower(uuid); assigned[key] {
 			uuids = append(uuids, uuid)
-			delete(assigned, uuid)
+			delete(assigned, key)
 		}
 	}
 	for _, machine := range machines {
-		if assigned[machine.GetUuid()] {
+		if key := strings.ToLower(machine.GetUuid()); assigned[key] {
 			uuids = append(uuids, machine.GetUuid())
-			delete(assigned, machine.GetUuid())
+			delete(assigned, key)
 		}
 	}
 	list, d := types.ListValueFrom(ctx, types.StringType, uuids)

@@ -90,7 +90,7 @@ resource "durantic_machine_config" "gateway" {
 - `ring_slug` (String) Slug of the `durantic_ring` the machine is in; `""` takes it out.
 - `role_names` (List of String) Complete list of role names assigned to this machine.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine.
-- `target_disk` (String) Disk the OS is installed on, as a `/dev/disk/by-path` link or a device name. `""` clears it.
+- `target_disk` (String) Disk the OS is installed on, as a `/dev/disk/by-path` link, such as `/dev/disk/by-path/pci-0000:00:17.0-ata-1`. Control planes newer than `2026.10.27` refuse device names such as `/dev/sda`. `""` clears it.
 - `transit_relay_disabled` (Boolean) Whether to keep the machine from relaying traffic between other machines. A gateway always relays, so this cannot be `true` together with `is_gateway`. Needs a control plane newer than `2026.10.27`.
 - `tunnel_type` (String) Tunnel type configured for this machine.
 
