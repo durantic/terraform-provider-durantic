@@ -74,7 +74,7 @@ func (r *RouteResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				ElementType:         types.StringType,
 			},
 			"machine_uuids": schema.ListAttribute{
-				MarkdownDescription: "UUIDs of machines to associate with this route. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the route.",
+				MarkdownDescription: "UUIDs of machines to associate with this route. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the route. An import reads the assigned machines, so list them here to keep them.",
 				Optional:            true,
 				ElementType:         types.StringType,
 			},

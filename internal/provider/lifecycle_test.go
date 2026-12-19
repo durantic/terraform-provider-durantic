@@ -184,6 +184,7 @@ resource "durantic_ring" "test" {
   stall_timeout_seconds = 600
   wave_ladder = [
     { after_seconds = 0, pct = 12.5 },
+    { after_seconds = 100 / 7, pct = 100 / 3 },
     { after_seconds = 60, pct = 100 },
   ]
 }`,
@@ -454,15 +455,23 @@ func TestMachineDeployment_ReinstallsOnlyWhenAsked(t *testing.T) {
 		}
 	}
 
+	// The priority of a role changed, and with it the order the API answers.
+	reordered := step(`  role_names = ["base", "web"]`, 2)
+	reordered.PreConfig = func() { f.update(pathMachines, map[string]any{"role_names": []any{"web", "base"}}) }
+
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: fastPollingFactories,
 		Steps: []resource.TestStep{
 			step("", 1),
 			step(`  wipe = "all"`, 1),
 			step("  stun_enabled = false\n  environment_slug = \"staging\"", 1),
-			step(`  role_names = ["web"]`, 2),
+			step(`  role_names = ["web", "base"]`, 2),
+			step(`  role_names = ["base", "web"]`, 2),
+			reordered,
 			step("", 2),
-			step(`  force_provision = "v2"`, 3),
+			step(`  stun_enabled = true`, 2),
+			step(`  role_names = ["web"]`, 3),
+			step("  role_names = [\"web\"]\n  force_provision = \"v2\"", 4),
 		},
 	})
 }
@@ -487,6 +496,26 @@ resource "durantic_machine_deployment" "test" {
 	})
 	if got := f.count(http.MethodPost, "/provision"); got != 0 {
 		t.Errorf("%d installs, want 0", got)
+	}
+}
+
+// Roles that are not managed here may change in the same apply, so an update
+// must not send them.
+func TestMachineDeployment_DoesNotSendUnsetRoles(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	machine := f.add(pathMachines, fakeMachine())
+	machine["role_names"] = []any{"base"}
+	f.intercept = serveProvisions(f, machine)
+	config := func(stun bool) string {
+		return fmt.Sprintf("resource \"durantic_machine_deployment\" \"test\" {\n  machine_uuid = %q\n  stun_enabled = %t\n}\n", machine["uuid"], stun)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: fastPollingFactories,
+		Steps:                    []resource.TestStep{{Config: config(true)}, {Config: config(false)}},
+	})
+	if body := f.last(t, http.MethodPatch, pathMachines).Body; body["role_names"] != nil {
+		t.Errorf("unset role_names were sent: %v", body)
 	}
 }
 

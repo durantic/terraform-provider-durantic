@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -267,6 +268,10 @@ func serveMachinePatch(f *fakeControlPlane) func(http.ResponseWriter, *http.Requ
 		machine := f.collections[pathMachines][0]
 		for name, value := range body {
 			switch name {
+			case "role_names":
+				// The API orders roles itself, not as they were sent.
+				names, _ := value.([]any)
+				slices.SortFunc(names, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 			case "environment_slug", "ring_slug", "target_disk":
 				if value == "" {
 					value = nil

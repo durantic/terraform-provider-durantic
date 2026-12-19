@@ -42,7 +42,7 @@ resource "durantic_route" "example" {
 ### Optional
 
 - `enabled` (Boolean) Whether the route is enabled
-- `machine_uuids` (List of String) UUIDs of machines to associate with this route. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the route.
+- `machine_uuids` (List of String) UUIDs of machines to associate with this route. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the route. An import reads the assigned machines, so list them here to keep them.
 
 ### Read-Only
 

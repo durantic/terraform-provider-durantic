@@ -123,7 +123,7 @@ func (r *VIPResource) Schema(ctx context.Context, req resource.SchemaRequest, re
 				Default:             int64default.StaticInt64(0),
 			},
 			"machine_uuids": schema.ListAttribute{
-				MarkdownDescription: "UUIDs of machines to associate with this VIP. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the VIP.",
+				MarkdownDescription: "UUIDs of machines to associate with this VIP. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the VIP. An import reads the assigned machines, so list them here to keep them.",
 				Optional:            true,
 				ElementType:         types.StringType,
 			},

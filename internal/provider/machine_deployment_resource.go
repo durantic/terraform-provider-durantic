@@ -114,15 +114,12 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				Computed:            true,
 			},
 			"role_names": schema.ListAttribute{
-				MarkdownDescription: "List of role names to assign to this machine. Roles define the OS image and cloud-init templates applied during provisioning. **Changing this value triggers a new provision run.** Removing it keeps the current roles.",
+				MarkdownDescription: "List of role names to assign to this machine. Roles define the OS image and cloud-init templates applied during provisioning. **Changing this value triggers a new provision run.** The order has no meaning: the control plane applies roles by their `merge_priority`. Removing the attribute keeps the current roles.",
 				ElementType:         types.StringType,
 				Optional:            true,
 				Computed:            true,
 				PlanModifiers: []planmodifier.List{
-					// Without this, an unset list is unknown in every plan that changes
-					// anything, which counts as a change and reinstalls the machine.
-					listplanmodifier.UseStateForUnknown(),
-					listplanmodifier.RequiresReplace(),
+					listplanmodifier.RequiresReplaceIf(rolesChanged, rolesChangedDescription, rolesChangedDescription),
 				},
 			},
 			"mesh_network_uuid": schema.StringAttribute{
@@ -240,6 +237,20 @@ func (r *MachineDeploymentResource) Configure(ctx context.Context, req resource.
 	}
 
 	r.client = client
+}
+
+const rolesChangedDescription = "Changing the set of configured roles reinstalls the machine."
+
+// rolesChanged decides whether a change of role_names reinstalls the machine.
+// An unset list does not, although it is unknown in every plan that changes
+// anything, and neither does another order.
+func rolesChanged(ctx context.Context, req planmodifier.ListRequest, resp *listplanmodifier.RequiresReplaceIfFuncResponse) {
+	if req.ConfigValue.IsNull() {
+		return
+	}
+	same, diags := sameStringSet(ctx, req.PlanValue, req.StateValue)
+	resp.Diagnostics.Append(diags...)
+	resp.RequiresReplace = !same
 }
 
 func (r *MachineDeploymentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

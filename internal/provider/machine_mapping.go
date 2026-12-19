@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
@@ -54,6 +55,29 @@ func requireMachineFields(planned *MachineCommonModel, machine *durantic.Machine
 			addUnsupportedError(diags, field)
 		}
 	}
+}
+
+// sameStringSet reports whether two lists hold the same strings in any order.
+// An unknown or null list, or one with an unknown element, equals no other.
+func sameStringSet(ctx context.Context, a, b types.List) (bool, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if a.IsNull() || a.IsUnknown() || b.IsNull() || b.IsUnknown() {
+		return false, diags
+	}
+	set := func(list types.List) map[string]bool {
+		var values []types.String
+		diags.Append(list.ElementsAs(ctx, &values, false)...)
+		known := make(map[string]bool, len(values))
+		for _, value := range values {
+			if value.IsUnknown() {
+				return nil
+			}
+			known[value.ValueString()] = true
+		}
+		return known
+	}
+	x, y := set(a), set(b)
+	return x != nil && y != nil && maps.Equal(x, y), diags
 }
 
 // keepCleared returns value, or the configured way of writing "none" when the
@@ -110,7 +134,13 @@ func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, mo
 
 	roleNames, d := stringListValue(machine.GetRoleNames())
 	diags.Append(d...)
-	model.RoleNames = roleNames
+	// The API orders roles by their priority, which can change at any time: the
+	// same roles keep the order they were configured in.
+	sameRoles, d := sameStringSet(context.Background(), model.RoleNames, roleNames)
+	diags.Append(d...)
+	if !sameRoles {
+		model.RoleNames = roleNames
+	}
 
 	// The generated getter returns []string now, not []*string.
 	discoveredIPAddresses := machine.GetDiscoveredIpAddresses()

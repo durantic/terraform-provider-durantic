@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -298,10 +299,23 @@ func ringBody(ctx context.Context, model *RingModel, diags *diag.Diagnostics) ma
 		"min_settle_seconds":      model.MinSettleSeconds.ValueInt64(),
 		"stall_timeout_seconds":   model.StallTimeoutSeconds.ValueInt64(),
 	}
-	steps := []waveStep{}
-	diags.Append(model.WaveLadder.ElementsAs(ctx, &steps, false)...)
-	body["wave_ladder"] = steps
+	body["wave_ladder"] = waveSteps(ctx, model.WaveLadder, diags)
 	return body
+}
+
+// waveSteps converts a wave ladder for the API. Terraform may hold more digits
+// than a float64, for example for 100/3; they are rounded.
+func waveSteps(ctx context.Context, ladder types.List, diags *diag.Diagnostics) []waveStep {
+	var planned []struct {
+		AfterSeconds types.Float64 `tfsdk:"after_seconds"`
+		Pct          types.Float64 `tfsdk:"pct"`
+	}
+	diags.Append(ladder.ElementsAs(ctx, &planned, false)...)
+	steps := make([]waveStep, 0, len(planned))
+	for _, step := range planned {
+		steps = append(steps, waveStep{step.AfterSeconds.ValueFloat64(), step.Pct.ValueFloat64()})
+	}
+	return steps
 }
 
 func mapRingToModel(ctx context.Context, ring *ringAPI, model *RingModel) diag.Diagnostics {
@@ -311,7 +325,11 @@ func mapRingToModel(ctx context.Context, ring *ringAPI, model *RingModel) diag.D
 	model.Name = types.StringValue(ring.Name)
 	model.Slug = types.StringValue(ring.Slug)
 	model.FailureCountThreshold = types.Int64Value(ring.FailureCountThreshold)
-	model.WaveLadder = ladder
+	// Keep the digits of the configuration if the steps are the same.
+	if model.WaveLadder.IsNull() || model.WaveLadder.IsUnknown() ||
+		!slices.Equal(waveSteps(ctx, model.WaveLadder, &diags), ring.WaveLadder) {
+		model.WaveLadder = ladder
+	}
 	model.MaxInFlight = types.Int64Value(ring.MaxInFlight)
 	model.MinSettleSeconds = types.Int64Value(ring.MinSettleSeconds)
 	model.StallTimeoutSeconds = types.Int64Value(ring.StallTimeoutSeconds)

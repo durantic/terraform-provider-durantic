@@ -8,8 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math/big"
 	"slices"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -71,11 +71,24 @@ func sameJSON(a, b any) bool {
 	}
 }
 
+// sameNumber compares integers of up to 64 bits exactly and all other numbers
+// as float64, because that is how the control plane stores them: 1/3 comes back
+// with fewer digits than Terraform writes.
 func sameNumber(a, b string) bool {
-	const precision = 512 // what Terraform uses for its numbers
-	x, _, errX := big.ParseFloat(a, 10, precision, big.ToNearestEven)
-	y, _, errY := big.ParseFloat(b, 10, precision, big.ToNearestEven)
-	return errX == nil && errY == nil && x.Cmp(y) == 0
+	if isInt64(a) && isInt64(b) {
+		return a == b
+	}
+	x, errX := strconv.ParseFloat(a, 64)
+	y, errY := strconv.ParseFloat(b, 64)
+	return errX == nil && errY == nil && x == y
+}
+
+// isInt64 reports whether a JSON number is an integer that fits in 64 bits,
+// signed or not.
+func isInt64(number string) bool {
+	_, errSigned := strconv.ParseInt(number, 10, 64)
+	_, errUnsigned := strconv.ParseUint(number, 10, 64)
+	return errSigned == nil || errUnsigned == nil
 }
 
 // jsonObjectFromPlan decodes a JSON object for a field of the generated client.

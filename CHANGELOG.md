@@ -19,6 +19,7 @@ BUG FIXES:
 * resource/durantic_machine_role: removing `image_uuid` or `vip_uuid` from the configuration now detaches the image or the VIP. Before, the request was not sent and the apply failed with "Provider produced inconsistent result after apply".
 * resource/durantic_machine_config, resource/durantic_machine_deployment: `target_disk = ""` now clears the target disk, and the all-zero `mesh_network_uuid`, which takes a machine out of its mesh network, no longer fails the apply.
 * resource/durantic_vip, resource/durantic_route: if `machine_uuids` is set, machines assigned or removed outside Terraform now show up as a change, and an import reads the machines. If it was never set, an update no longer takes all machines off the VIP or route.
+* resource/durantic_machine_config, resource/durantic_machine_deployment: the order of `role_names` has no meaning. Before, listing roles in another order than that of their priorities failed the apply, and changing the `merge_priority` of a role could reinstall the machines of a deployment.
 * resource/durantic_machine_deployment: changing an attribute of a deployment without `role_names` no longer replaces it, which reinstalled the machine.
 * resource/durantic_secret, resource/durantic_variable, resource/durantic_secrets_backend: the name is sent only when it changes, so an object whose name newer control planes no longer accept can still be updated.
 * provider: an `endpoint` without a scheme or host is reported as such, and one with a path gives a warning that the path is ignored.
