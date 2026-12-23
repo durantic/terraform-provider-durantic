@@ -13,8 +13,6 @@ Looks up a Durantic VIP (virtual IP) by UUID or name.
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 # Look up a VIP by name.
 data "durantic_vip" "web" {
   name = "web-vip"

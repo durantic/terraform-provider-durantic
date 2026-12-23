@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -58,22 +59,26 @@ func (p *DuranticProvider) Metadata(ctx context.Context, req provider.MetadataRe
 func (p *DuranticProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Use the Durantic provider to manage [Durantic](https://durantic.io) " +
-			"platform infrastructure as code — machine roles and configuration, mesh networks, routes " +
-			"and route policy sets, virtual IPs, registry credentials, secrets backends, and account " +
-			"secrets and variables — and to look up existing machines and images. Authenticate with a " +
-			"Durantic API token via the `DURANTIC_API_TOKEN` environment variable (or the `api_token` argument).",
+			"platform infrastructure as code — machine roles and configuration, " +
+			"mesh networks, routes and route policy sets, virtual IPs, registry credentials, secrets " +
+			"backends, and account secrets and variables — and to look up existing machines and images.\n\n" +
+			"Authenticate with a Durantic API token, best through the `DURANTIC_API_TOKEN` environment variable. " +
+			"Create the token in the dashboard, under **Account settings > API Tokens**; the dashboard may ask for " +
+			"your second factor again first. The control plane does not let an API token create another one, so " +
+			"there is no token resource.\n\n" +
+			"An environment variable that is set takes precedence over the matching provider argument.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
-				MarkdownDescription: "Durantic API endpoint URL. Can also be set via DURANTIC_ENDPOINT environment variable. Defaults to https://api.app.durantic.dev",
+				MarkdownDescription: "URL of the Durantic API: scheme and host, without a path. The `DURANTIC_ENDPOINT` environment variable overrides it. Defaults to `https://api.app.durantic.dev`.",
 				Optional:            true,
 			},
 			"api_token": schema.StringAttribute{
-				MarkdownDescription: "API token for Durantic authentication. Can also be set via DURANTIC_API_TOKEN environment variable.",
+				MarkdownDescription: "API token for Durantic authentication. The `DURANTIC_API_TOKEN` environment variable overrides it.",
 				Optional:            true,
 				Sensitive:           true,
 			},
 			"insecure_skip_verify": schema.BoolAttribute{
-				MarkdownDescription: "Skip TLS certificate verification. Can also be set via DURANTIC_INSECURE_SKIP_VERIFY environment variable. Defaults to false. **WARNING:** This should only be used in development/testing environments.",
+				MarkdownDescription: "Skip TLS certificate verification. The `DURANTIC_INSECURE_SKIP_VERIFY` environment variable overrides it. Defaults to `false`. **WARNING:** This should only be used in development/testing environments.",
 				Optional:            true,
 			},
 		},
@@ -103,6 +108,19 @@ func (p *DuranticProvider) Configure(ctx context.Context, req provider.Configure
 			fmt.Sprintf("Could not parse endpoint URL: %s", err),
 		)
 		return
+	}
+	if (parsedURL.Scheme != "https" && parsedURL.Scheme != "http") || parsedURL.Host == "" {
+		resp.Diagnostics.AddError(
+			"Invalid Endpoint URL",
+			fmt.Sprintf("The endpoint must be a URL such as %s, got %q.", defaultAPIEndpoint, endpoint),
+		)
+		return
+	}
+	if strings.Trim(parsedURL.Path, "/") != "" {
+		resp.Diagnostics.AddWarning(
+			"Endpoint Path Ignored",
+			fmt.Sprintf("Only the scheme and host of the endpoint are used; the path %q is ignored.", parsedURL.Path),
+		)
 	}
 	tflog.Debug(ctx, fmt.Sprintf("Using Durantic API endpoint: %s", parsedURL.String()))
 
@@ -190,6 +208,8 @@ func (p *DuranticProvider) DataSources(ctx context.Context) []func() datasource.
 		NewVIPDataSource,
 		NewRoutePolicySetDataSource,
 		NewMeshNetworkDataSource,
+		NewMachinesDataSource,
+		NewMachineRoleDataSource,
 	}
 }
 

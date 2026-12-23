@@ -117,12 +117,9 @@ func (d *MeshNetworkDataSource) Read(ctx context.Context, req datasource.ReadReq
 		}
 		network = got
 	} else {
-		networks, httpResp, err := d.client.MeshNetworksAPI.ControlplaneApiListMeshNetworks(ctx).Execute()
+		networks, err := listAll[durantic.MeshNetworkSchema](ctx, d.client, pathMeshNetworks)
 		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Listing Mesh Networks",
-				fmt.Sprintf("Could not list mesh networks: %s", extractAPIError(httpResp, err)),
-			)
+			resp.Diagnostics.AddError("Error Listing Mesh Networks", fmt.Sprintf("Could not list mesh networks: %s", err))
 			return
 		}
 		match, ok := findUniqueByName("Mesh Network", data.Name.ValueString(), networks, func(n durantic.MeshNetworkSchema) string { return n.GetName() }, &resp.Diagnostics)

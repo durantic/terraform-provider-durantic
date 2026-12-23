@@ -32,13 +32,18 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// testAccResourceNamePrefix is the prefix every acceptance-test resource name uses.
+// testAccResourceNamePrefix is the prefix every acceptance-test resource name uses,
+// except secrets and variables: their names cannot hold a hyphen, so they use
+// testAccIdentifierPrefix.
 // The sweep deletes only resources whose name starts with it, leaving any baseline
 // resources in the (test-only) account untouched.
-const testAccResourceNamePrefix = "test-"
+const (
+	testAccResourceNamePrefix = "test-"
+	testAccIdentifierPrefix   = "test_"
+)
 
 func isTestResourceName(name string) bool {
-	return strings.HasPrefix(name, testAccResourceNamePrefix)
+	return strings.HasPrefix(name, testAccResourceNamePrefix) || strings.HasPrefix(name, testAccIdentifierPrefix)
 }
 
 // testAccAPIClientFromEnv builds a controlplane client from the same environment

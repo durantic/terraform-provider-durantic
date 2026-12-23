@@ -56,7 +56,7 @@ func (r *SecretResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				},
 			},
 			"name": schema.StringAttribute{
-				MarkdownDescription: "Name of the secret.",
+				MarkdownDescription: "Name of the secret. Letters, digits and underscores, not starting with a digit, at most 100 characters: role templates use it as `secrets.<name>`.",
 				Required:            true,
 			},
 			"value": schema.StringAttribute{
@@ -204,15 +204,20 @@ func (r *SecretResource) Read(ctx context.Context, req resource.ReadRequest, res
 }
 
 func (r *SecretResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data SecretResourceModel
+	var data, state SecretResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	updateReq := durantic.NewUpdateAccountSecretSchema()
-	updateReq.SetName(data.Name.ValueString())
+	// Only a changed name is sent: the control plane checks the name it is sent
+	// against rules that older names may not follow.
+	if !data.Name.Equal(state.Name) {
+		updateReq.SetName(data.Name.ValueString())
+	}
 	updateReq.SetValue(data.Value.ValueString())
 	updateReq.SetDescription(data.Description.ValueString())
 

@@ -1,5 +1,3 @@
-# Copyright (c) HashiCorp, Inc.
-
 # Minimal example — a public image
 resource "durantic_image" "minimal" {
   name             = "my-app"

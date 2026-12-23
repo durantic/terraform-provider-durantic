@@ -1,3 +1,29 @@
+## Unreleased
+
+FEATURES:
+
+* **New Data Source:** `durantic_machines`
+* **New Data Source:** `durantic_machine_role`
+* resource/durantic_machine_config, resource/durantic_machine_deployment, data-source/durantic_machine: new attributes `is_gateway`, `transit_relay_disabled` and `kubernetes_pool`.
+* resource/durantic_machine_deployment: new `wipe` attribute, which chooses the disks an install wipes besides the target disk.
+
+BUG FIXES:
+
+* provider: lists are read page by page, so lookups by name and `durantic_images` work in accounts with more than 10,000 objects of a kind, which newer control planes refuse to return at once.
+* resource/durantic_machine_role: removing `image_uuid` or `vip_uuid` from the configuration now detaches the image or the VIP. Before, the request was not sent and the apply failed with "Provider produced inconsistent result after apply".
+* resource/durantic_machine_config, resource/durantic_machine_deployment: `target_disk = ""` now clears the target disk, and the all-zero `mesh_network_uuid`, which takes a machine out of its mesh network, no longer fails the apply.
+* resource/durantic_vip, resource/durantic_route: if `machine_uuids` is set, machines assigned or removed outside Terraform now show up as a change, and an import reads the machines. If it was never set, an update no longer takes all machines off the VIP or route.
+* resource/durantic_machine_config, resource/durantic_machine_deployment: the order of `role_names` has no meaning. Before, listing roles in another order than that of their priorities failed the apply, and changing the `merge_priority` of a role could reinstall the machines of a deployment.
+* resource/durantic_machine_deployment: changing an attribute of a deployment without `role_names` no longer replaces it, which reinstalled the machine.
+* resource/durantic_secret, resource/durantic_variable, resource/durantic_secrets_backend: the name is sent only when it changes, so an object whose name newer control planes no longer accept can still be updated.
+* provider: an `endpoint` without a scheme or host is reported as such, and one with a path gives a warning that the path is ignored.
+
+NOTES:
+
+* resource/durantic_machine_config, resource/durantic_machine_deployment: control planes newer than `2026.10.27` accept only `/dev/disk/by-path` links as `target_disk`. Replace device names such as `/dev/sda` before upgrading the control plane, or updates of those resources fail.
+* resource/durantic_machine_config, resource/durantic_machine_deployment: `transit_relay_disabled` and `kubernetes_pool` need a control plane newer than `2026.10.27`. Setting one on an older control plane fails the apply. `wipe` has the same requirement; an older control plane ignores it, and the provider warns after an install with `wipe = "all"`.
+* resource/durantic_vip, resource/durantic_route: if `machine_uuids` is set and the machines were changed elsewhere, the first plan after the upgrade shows that difference, and applying it restores the configured machines.
+
 ## 1.3.0 (December 6, 2026)
 
 FEATURES:

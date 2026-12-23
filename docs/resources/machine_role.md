@@ -13,16 +13,9 @@ Machine role resource for Durantic infrastructure
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
-# Look up an image by name to use in a machine role
-data "durantic_images" "all" {}
-
-locals {
-  ubuntu_image = one([
-    for img in data.durantic_images.all.images : img
-    if strcontains(img.name, "ubuntu-25")
-  ])
+# Look up the image to install. The lookup fails if there is no such image.
+data "durantic_image" "ubuntu" {
+  name = "ubuntu-25"
 }
 
 # Minimal example — only required fields, all defaults apply
@@ -34,7 +27,7 @@ resource "durantic_machine_role" "minimal" {
 resource "durantic_machine_role" "example" {
   name           = "my-ubuntu-role"
   description    = "Machine role running Ubuntu 25"
-  image_uuid     = local.ubuntu_image.uuid
+  image_uuid     = data.durantic_image.ubuntu.uuid
   merge_priority = 100
   requires_mesh  = false
 
@@ -70,7 +63,7 @@ resource "durantic_machine_role" "example" {
 - `created_at` (String) Timestamp when the machine role was created
 - `forked_from_uuid` (String) UUID of the machine role this was forked from
 - `is_official` (Boolean) Whether this is an official machine role
-- `required_image_name` (String) Required image name for this machine role (read-only, computed by API)
+- `required_image_name` (String) URL of the image an official machine role requires (read-only, computed by API)
 - `updated_at` (String) Timestamp when the machine role was last updated
 - `uuid` (String) Unique identifier for the machine role
 
@@ -81,7 +74,5 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Copyright (c) HashiCorp, Inc.
-
 terraform import durantic_machine_role.example "a8ecf9c8-1721-424d-ba0f-87917dfc03d8"
 ```

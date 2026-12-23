@@ -172,12 +172,9 @@ func (d *RoutePolicySetDataSource) Read(ctx context.Context, req datasource.Read
 		}
 		policySet = got
 	} else {
-		policySets, httpResp, err := d.client.RoutePolicySetsAPI.ControlplaneApiListRoutePolicySets(ctx).Execute()
+		policySets, err := listAll[durantic.RoutePolicySetSchema](ctx, d.client, pathRoutePolicySets)
 		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Listing Route Policy Sets",
-				fmt.Sprintf("Could not list route policy sets: %s", extractAPIError(httpResp, err)),
-			)
+			resp.Diagnostics.AddError("Error Listing Route Policy Sets", fmt.Sprintf("Could not list route policy sets: %s", err))
 			return
 		}
 		match, ok := findUniqueByName("Route Policy Set", data.Name.ValueString(), policySets, func(p durantic.RoutePolicySetSchema) string { return p.GetName() }, &resp.Diagnostics)

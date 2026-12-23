@@ -21,12 +21,12 @@ func TestAccVariableResource(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Create and Read testing
 			{
-				Config: testAccVariableResourceConfig("test-variable", "initial-value", ""),
+				Config: testAccVariableResourceConfig("test_variable", "initial-value", ""),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"durantic_variable.test",
 						tfjsonpath.New("name"),
-						knownvalue.StringExact("test-variable"),
+						knownvalue.StringExact("test_variable"),
 					),
 					statecheck.ExpectKnownValue(
 						"durantic_variable.test",
@@ -51,7 +51,7 @@ func TestAccVariableResource(t *testing.T) {
 			},
 			// Update testing
 			{
-				Config: testAccVariableResourceConfig("test-variable", "updated-value", "a description"),
+				Config: testAccVariableResourceConfig("test_variable", "updated-value", "a description"),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"durantic_variable.test",

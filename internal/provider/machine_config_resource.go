@@ -68,7 +68,7 @@ func (r *MachineConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Computed:            true,
 			},
 			"mesh_network_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the mesh network assigned to this machine.",
+				MarkdownDescription: "UUID of the mesh network assigned to this machine. `00000000-0000-0000-0000-000000000000` takes the machine out of its mesh network.",
 				Optional:            true,
 				Computed:            true,
 			},
@@ -93,12 +93,27 @@ func (r *MachineConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Computed:            true,
 			},
 			"target_disk": schema.StringAttribute{
-				MarkdownDescription: "Target disk configured for this machine.",
+				MarkdownDescription: "Disk the OS is installed on, as a `/dev/disk/by-path` link, such as `/dev/disk/by-path/pci-0000:00:17.0-ata-1`. Control planes newer than `2026.10.27` refuse device names such as `/dev/sda`. `\"\"` clears it.",
 				Optional:            true,
 				Computed:            true,
 			},
 			"kexec_installer": schema.BoolAttribute{
 				MarkdownDescription: "Whether kexec installer is enabled for this machine.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"is_gateway": schema.BoolAttribute{
+				MarkdownDescription: "Whether the machine is a gateway of its mesh network. Needs a mesh network.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"transit_relay_disabled": schema.BoolAttribute{
+				MarkdownDescription: "Whether to keep the machine from relaying traffic between other machines. A gateway always relays, so this cannot be `true` together with `is_gateway`. Needs a control plane newer than `2026.10.27`.",
+				Optional:            true,
+				Computed:            true,
+			},
+			"kubernetes_pool": schema.StringAttribute{
+				MarkdownDescription: "Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `\"\"` means the machine is never claimed. Cannot change while a cluster holds the machine. Needs a control plane newer than `2026.10.27`.",
 				Optional:            true,
 				Computed:            true,
 			},
@@ -182,7 +197,11 @@ func (r *MachineConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	requireMachineFields(&data.MachineCommonModel, updated, &resp.Diagnostics)
 	resp.Diagnostics.Append(mapMachineResponseToCommonModel(updated, &data.MachineCommonModel)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	data.MachineUUID = data.UUID
 
 	tflog.Trace(ctx, "updated machine config")
@@ -240,7 +259,11 @@ func (r *MachineConfigResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
+	requireMachineFields(&data.MachineCommonModel, updated, &resp.Diagnostics)
 	resp.Diagnostics.Append(mapMachineResponseToCommonModel(updated, &data.MachineCommonModel)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	data.MachineUUID = data.UUID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -276,9 +299,25 @@ func buildMachineUpdateRequest(ctx context.Context, data *MachineCommonModel, di
 		updateReq.SetInjectAgent(data.InjectAgent.ValueBool())
 	}
 
-	if isKnownString(data.TargetDisk) {
+	// "" clears the target disk or the pool.
+	if !data.TargetDisk.IsNull() && !data.TargetDisk.IsUnknown() {
 		updateReq.SetTargetDisk(data.TargetDisk.ValueString())
 	}
+
+	if !data.IsGateway.IsNull() && !data.IsGateway.IsUnknown() {
+		updateReq.SetIsGateway(data.IsGateway.ValueBool())
+	}
+
+	// The generated client predates these two; its models pass fields they do
+	// not know through AdditionalProperties.
+	additional := map[string]interface{}{}
+	if !data.TransitRelayDisabled.IsNull() && !data.TransitRelayDisabled.IsUnknown() {
+		additional[fieldTransitRelayDisabled] = data.TransitRelayDisabled.ValueBool()
+	}
+	if !data.KubernetesPool.IsNull() && !data.KubernetesPool.IsUnknown() {
+		additional[fieldKubernetesPool] = data.KubernetesPool.ValueString()
+	}
+	updateReq.AdditionalProperties = additional
 
 	if !data.KexecInstaller.IsNull() && !data.KexecInstaller.IsUnknown() {
 		updateReq.SetKexecInstaller(data.KexecInstaller.ValueBool())

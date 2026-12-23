@@ -1,5 +1,3 @@
-# Copyright (c) HashiCorp, Inc.
-
 # Look up a route policy set by name.
 data "durantic_route_policy_set" "upstream_in" {
   name = "upstream-in"

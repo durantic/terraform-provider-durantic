@@ -13,8 +13,6 @@ VIP (Virtual IP) resource for Durantic network load balancing
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 # Minimal example — only required fields, all defaults apply
 resource "durantic_vip" "minimal" {
   name    = "web-vip"
@@ -59,7 +57,7 @@ resource "durantic_vip" "example" {
 - `health_check_timeout_seconds` (Number) Timeout in seconds for each health check
 - `health_check_type` (String) Health check type. Valid values: `""` (disabled), `tcp`, `http`, `https`, `grpc`, `grpcs`, `exec`
 - `health_check_unhealthy_threshold` (Number) Number of consecutive failures required to mark as unhealthy
-- `machine_uuids` (List of String) UUIDs of machines to associate with this VIP
+- `machine_uuids` (List of String) UUIDs of machines to associate with this VIP. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the VIP. An import reads the assigned machines, so list them here to keep them.
 
 ### Read-Only
 
@@ -75,7 +73,5 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Copyright (c) HashiCorp, Inc.
-
 terraform import durantic_vip.example "a8ecf9c8-1721-424d-ba0f-87917dfc03d8"
 ```

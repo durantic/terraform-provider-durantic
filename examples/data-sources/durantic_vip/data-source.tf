@@ -1,5 +1,3 @@
-# Copyright (c) HashiCorp, Inc.
-
 # Look up a VIP by name.
 data "durantic_vip" "web" {
   name = "web-vip"

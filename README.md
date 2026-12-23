@@ -19,7 +19,7 @@ A Terraform provider for managing [Durantic](https://durantic.io) infrastructure
 
 | Attribute             | Type   | Required | Description |
 |-----------------------|--------|----------|-------------|
-| `endpoint`            | string | No       | Durantic API endpoint URL. Defaults to `https://api.app.durantic.dev`. |
+| `endpoint`            | string | No       | URL of the Durantic API: scheme and host, without a path. Defaults to `https://api.app.durantic.dev`. |
 | `api_token`           | string | No*      | API token for authentication. Marked sensitive. *Required at runtime. |
 | `insecure_skip_verify`| bool   | No       | Skip TLS certificate verification. Defaults to `false`. **Development/testing only.** |
 
@@ -31,7 +31,9 @@ A Terraform provider for managing [Durantic](https://durantic.io) infrastructure
 | `DURANTIC_API_TOKEN`          | `api_token`             |
 | `DURANTIC_INSECURE_SKIP_VERIFY` | `insecure_skip_verify` |
 
-`DURANTIC_API_TOKEN` is required; the provider will fail to configure if it is absent from both the attribute and the environment.
+An environment variable that is set takes precedence over the attribute.
+
+An API token is required; the provider fails to configure if it is absent from both the attribute and the environment. Create one in the dashboard, under **Account settings > API Tokens**; the dashboard may ask for your second factor again first. An API token cannot create another one, so the provider has no resource for it.
 
 ### Example
 
@@ -86,6 +88,8 @@ The provider uses an OpenAPI-generated Go client:
 | Data Source       | Description |
 |-------------------|-------------|
 | `durantic_machine` | Looks up an existing machine by UUID or hostname, including role, mesh (`mesh_ip_address`), public IP, and status fields. `wg_ip_address` is a deprecated alias of `mesh_ip_address`, also exposed on `durantic_machine_config` and `durantic_machine_deployment`. |
+| `durantic_machines` | Lists all machines of the account. |
+| `durantic_machine_role` | Looks up a machine role by UUID or name, among the account's own and the official ones. |
 | `durantic_image` | Looks up a single image by UUID, name, or Docker image URL. |
 | `durantic_images` | Lists all images available to the account (own and official). |
 | `durantic_vip` | Looks up a VIP by UUID or name, including health check settings and assigned machines. |
@@ -101,7 +105,9 @@ The [`examples/`](examples/) directory contains ready-to-use configurations:
 | [`examples/provider/provider.tf`](examples/provider/provider.tf) | Provider configuration |
 | [`examples/data-sources/durantic_machine/data-source.tf`](examples/data-sources/durantic_machine/data-source.tf) | Looking up a machine and its public/mesh IPs |
 | [`examples/data-sources/durantic_image/data-source.tf`](examples/data-sources/durantic_image/data-source.tf) | Looking up a single image by Docker image URL or name |
-| [`examples/data-sources/durantic_images/data-source.tf`](examples/data-sources/durantic_images/data-source.tf) | Listing images and looking up by name |
+| [`examples/data-sources/durantic_images/data-source.tf`](examples/data-sources/durantic_images/data-source.tf) | Listing images and filtering them by name |
+| [`examples/data-sources/durantic_machines/data-source.tf`](examples/data-sources/durantic_machines/data-source.tf) | Listing the online machines |
+| [`examples/data-sources/durantic_machine_role/data-source.tf`](examples/data-sources/durantic_machine_role/data-source.tf) | Looking up a machine role and assigning it to a machine |
 | [`examples/data-sources/durantic_vip/data-source.tf`](examples/data-sources/durantic_vip/data-source.tf) | Looking up a VIP by name or UUID and attaching it to a machine role |
 | [`examples/data-sources/durantic_route_policy_set/data-source.tf`](examples/data-sources/durantic_route_policy_set/data-source.tf) | Looking up a route policy set and using it as a BGP peer's import policy |
 | [`examples/data-sources/durantic_mesh_network/data-source.tf`](examples/data-sources/durantic_mesh_network/data-source.tf) | Looking up a mesh network and assigning a machine to it |
@@ -151,19 +157,14 @@ provider "durantic" {
 }
 
 # Look up an image by name
-data "durantic_images" "all" {}
-
-locals {
-  ubuntu_image = one([
-    for img in data.durantic_images.all.images : img
-    if strcontains(img.name, "ubuntu-25")
-  ])
+data "durantic_image" "ubuntu" {
+  name = "ubuntu-25"
 }
 
 resource "durantic_machine_role" "example" {
   name           = "web-server"
   description    = "Base web server configuration"
-  image_uuid     = local.ubuntu_image.uuid
+  image_uuid     = data.durantic_image.ubuntu.uuid
   merge_priority = 100
   requires_mesh  = false
 
@@ -243,9 +244,10 @@ terraform plan
 2. Define a resource struct with a `*durantic.APIClient` field and a Terraform model struct.
 3. Implement `Metadata`, `Schema`, `Configure`, `Create`, `Read`, `Update`, `Delete`, and `ImportState`.
 4. Register the resource in `provider.go` `Resources()`.
-5. Add acceptance tests in `internal/provider/<resource_name>_resource_test.go`. Name test resources with the `test-` prefix so the pre-run sweep in `sweep_test.go` can clean up leftovers, and add a sweep entry for the new type if tests create it.
+5. Add acceptance tests in `internal/provider/<resource_name>_resource_test.go`. Name test resources with the `test-` prefix (`test_` where a name cannot hold a hyphen) so the pre-run sweep in `sweep_test.go` can clean up leftovers, and add a sweep entry for the new type if tests create it.
 6. Add `examples/resources/<resource_name>/resource.tf` and `import.sh`, then run `make generate` and commit the regenerated `docs/` (CI fails if `docs/` is stale).
-7. Run `make test`, and `TF_ACC=1 go test -v ./internal/provider/` against a non-production account, to verify.
+7. Cover what does not need a live API in `lifecycle_test.go`, which runs Terraform against an in-memory control plane.
+8. Run `make test`, and `TF_ACC=1 go test -v ./internal/provider/` against a non-production account, to verify.
 
 See `internal/provider/machine_role_resource.go` for a complete reference implementation.
 
@@ -253,4 +255,4 @@ See `internal/provider/machine_role_resource.go` for a complete reference implem
 
 The provider is generated from the Durantic platform's OpenAPI contract, so its resource and data-source coverage tracks the API directly.
 
-The Durantic API has no path-based versioning (no `/api/v1/`) and evolves by **adding** fields and endpoints. A provider release is compatible with any control plane that carries at least the API fields its pinned client was generated from, and — from **1.1.1** onwards — with every newer control plane as well: the generated client ignores response fields it does not know about. Provider releases **before 1.1.1** (1.0.0, 1.1.0) reject unknown response fields and therefore fail against control planes newer than the API they were generated from (for 1.1.0, anything at or after controlplane `2026.08.18`); upgrade to 1.1.1 or later. Pin the provider with a `~>` version constraint as usual; any behavioral changes are called out in the [release notes](https://github.com/durantic/terraform-provider-durantic/releases).
+The Durantic API has no path-based versioning (no `/api/v1/`) and evolves by **adding** fields and endpoints. A provider release is compatible with any control plane that carries at least the API fields its pinned client was generated from, and — from **1.1.1** onwards — with every newer control plane as well: the generated client ignores response fields it does not know about. Provider releases **before 1.1.1** (1.0.0, 1.1.0) reject unknown response fields and therefore fail against control planes newer than the API they were generated from (for 1.1.0, anything at or after controlplane `2026.08.18`); upgrade to 1.1.1 or later. Pin the provider with a `~>` version constraint as usual; an attribute that needs a newer control plane says so in its description. Any behavioral changes are called out in the [release notes](https://github.com/durantic/terraform-provider-durantic/releases).

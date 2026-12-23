@@ -74,7 +74,7 @@ func (r *RouteResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				ElementType:         types.StringType,
 			},
 			"machine_uuids": schema.ListAttribute{
-				MarkdownDescription: "UUIDs of machines to associate with this route",
+				MarkdownDescription: "UUIDs of machines to associate with this route. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the route. An import reads the assigned machines, so list them here to keep them.",
 				Optional:            true,
 				ElementType:         types.StringType,
 			},
@@ -223,6 +223,9 @@ func (r *RouteResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
+	machineUUIDs, diags := machineUUIDsToState(ctx, data.MachineUUIDs, data.Name.IsNull(), route.GetMachines())
+	resp.Diagnostics.Append(diags...)
+	data.MachineUUIDs = machineUUIDs
 	resp.Diagnostics.Append(mapRouteToModel(ctx, route, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -232,9 +235,10 @@ func (r *RouteResource) Read(ctx context.Context, req resource.ReadRequest, resp
 }
 
 func (r *RouteResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data RouteResourceModel
+	var data, state RouteResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -257,7 +261,9 @@ func (r *RouteResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			return
 		}
 		updateReq.SetMachineUuids(machineUUIDs)
-	} else {
+	} else if !state.MachineUUIDs.IsNull() {
+		// Removed from the configuration. If it was never set, Terraform does not
+		// manage the machines, and they are left alone.
 		updateReq.SetMachineUuids([]string{})
 	}
 
@@ -354,8 +360,8 @@ func mapRawToRouteModel(ctx context.Context, raw *routeRaw, model *RouteResource
 }
 
 // mapRouteToModel maps an API RouteSchema to the Terraform model.
-// machine_uuids is not updated here because the response returns machines as full objects
-// rather than UUIDs; the write-only machine_uuids field retains its state value.
+// machine_uuids is not set here: after a create or update it keeps the planned
+// value, and Read sets it with machineUUIDsToState.
 func mapRouteToModel(ctx context.Context, route *durantic.RouteSchema, model *RouteResourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 

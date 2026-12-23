@@ -44,6 +44,9 @@ type MachineCommonModel struct {
 	InjectAgent           types.Bool   `tfsdk:"inject_agent"`
 	TargetDisk            types.String `tfsdk:"target_disk"`
 	KexecInstaller        types.Bool   `tfsdk:"kexec_installer"`
+	IsGateway             types.Bool   `tfsdk:"is_gateway"`
+	TransitRelayDisabled  types.Bool   `tfsdk:"transit_relay_disabled"`
+	KubernetesPool        types.String `tfsdk:"kubernetes_pool"`
 }
 
 type MachineDataSourceModel struct {
@@ -139,6 +142,18 @@ func (d *MachineDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 				MarkdownDescription: "Whether kexec installer is enabled for this machine.",
 				Computed:            true,
 			},
+			"is_gateway": schema.BoolAttribute{
+				MarkdownDescription: "Whether the machine is a gateway of its mesh network.",
+				Computed:            true,
+			},
+			"transit_relay_disabled": schema.BoolAttribute{
+				MarkdownDescription: "Whether the machine is kept from relaying traffic between other machines. Null on a control plane that does not report it.",
+				Computed:            true,
+			},
+			"kubernetes_pool": schema.StringAttribute{
+				MarkdownDescription: "Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support.",
+				Computed:            true,
+			},
 			"not_found_ok": schema.BoolAttribute{
 				MarkdownDescription: "If `true` (default), the data source returns null values instead of erroring when the machine does not exist. Set to `false` to fail hard when the machine is missing.",
 				Optional:            true,
@@ -201,12 +216,9 @@ func (d *MachineDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	machines, httpResp, err := d.client.MachinesAPI.ProvisioningApiListMachines(ctx).Execute()
-	if err != nil && (httpResp == nil || httpResp.StatusCode >= 300) {
-		resp.Diagnostics.AddError(
-			"Error Listing Machines",
-			fmt.Sprintf("Could not list machines: %s", extractAPIError(httpResp, err)),
-		)
+	machines, err := listAll[durantic.MachineSchema](ctx, d.client, pathMachines)
+	if err != nil {
+		resp.Diagnostics.AddError("Error Listing Machines", fmt.Sprintf("Could not list machines: %s", err))
 		return
 	}
 

@@ -13,8 +13,6 @@ Route resource for Durantic network routing
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 # Minimal example — only required fields, all defaults apply
 resource "durantic_route" "minimal" {
   name     = "internal-route"
@@ -44,7 +42,7 @@ resource "durantic_route" "example" {
 ### Optional
 
 - `enabled` (Boolean) Whether the route is enabled
-- `machine_uuids` (List of String) UUIDs of machines to associate with this route
+- `machine_uuids` (List of String) UUIDs of machines to associate with this route. If it was never set, the machines are not managed and stay as they are; removing it from the configuration takes all machines off the route. An import reads the assigned machines, so list them here to keep them.
 
 ### Read-Only
 
@@ -60,7 +58,5 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Copyright (c) HashiCorp, Inc.
-
 terraform import durantic_route.example "a8ecf9c8-1721-424d-ba0f-87917dfc03d8"
 ```

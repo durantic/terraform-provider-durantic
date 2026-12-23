@@ -13,8 +13,6 @@ Looks up a Durantic machine by UUID or hostname.
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-
 # Look up an existing machine by hostname.
 data "durantic_machine" "gateway" {
   hostname = "gateway-01"
@@ -44,8 +42,10 @@ output "gateway_mesh_ip" {
 - `auto_update` (Boolean) Whether automatic updates are enabled for this machine.
 - `discovered_ip_addresses` (List of String) IP addresses discovered for this machine.
 - `inject_agent` (Boolean) Whether agent injection is enabled for this machine.
+- `is_gateway` (Boolean) Whether the machine is a gateway of its mesh network.
 - `is_online` (Boolean) Whether this machine is currently online.
 - `kexec_installer` (Boolean) Whether kexec installer is enabled for this machine.
+- `kubernetes_pool` (String) Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support.
 - `mesh_ip_address` (String) Mesh IP address assigned to this machine.
 - `mesh_network_uuid` (String) UUID of the mesh network assigned to this machine.
 - `needs_provisioning` (Boolean) Whether this machine needs provisioning.
@@ -55,5 +55,6 @@ output "gateway_mesh_ip" {
 - `role_names` (List of String) Machine role names currently assigned to this machine.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine.
 - `target_disk` (String) Target disk configured for this machine.
+- `transit_relay_disabled` (Boolean) Whether the machine is kept from relaying traffic between other machines. Null on a control plane that does not report it.
 - `tunnel_type` (String) Configured tunnel type.
 - `wg_ip_address` (String, Deprecated) Deprecated alias for `mesh_ip_address`.
