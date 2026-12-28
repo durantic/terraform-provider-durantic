@@ -256,3 +256,15 @@ See `internal/provider/machine_role_resource.go` for a complete reference implem
 The provider is generated from the Durantic platform's OpenAPI contract, so its resource and data-source coverage tracks the API directly.
 
 The Durantic API has no path-based versioning (no `/api/v1/`) and evolves by **adding** fields and endpoints. A provider release is compatible with any control plane that carries at least the API fields its pinned client was generated from, and — from **1.1.1** onwards — with every newer control plane as well: the generated client ignores response fields it does not know about. Provider releases **before 1.1.1** (1.0.0, 1.1.0) reject unknown response fields and therefore fail against control planes newer than the API they were generated from (for 1.1.0, anything at or after controlplane `2026.08.18`); upgrade to 1.1.1 or later. Pin the provider with a `~>` version constraint as usual; an attribute that needs a newer control plane says so in its description. Any behavioral changes are called out in the [release notes](https://github.com/durantic/terraform-provider-durantic/releases).
+
+## License and attribution
+
+Durantic provider code and modifications copyright 2026 Durantic Inc.
+The provider is licensed under the [Mozilla Public License, version 2.0](LICENSE).
+It includes code adapted from HashiCorp's
+[Terraform provider scaffold](https://github.com/hashicorp/terraform-provider-scaffolding-framework),
+copyright 2021 HashiCorp, Inc.
+
+Durantic Inc. licenses the Go client `github.com/durantic/controlplane-client-go/durantic`
+at commit `ba1db83c3cd4f2040568c6eb42c19966679e2a4d`, used by this provider,
+under the [Apache License, Version 2.0](LICENSE-Apache-2.0.txt).
