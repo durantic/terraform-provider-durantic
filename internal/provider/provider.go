@@ -182,6 +182,8 @@ func (p *DuranticProvider) Resources(ctx context.Context) []func() resource.Reso
 	return []func() resource.Resource{
 		NewMachineRoleResource,
 		NewMachineConfigResource,
+		NewSiteResource,
+		NewFailureDomainResource,
 		NewMachineDeploymentResource,
 		NewMeshNetworkResource,
 		NewRouteResource,

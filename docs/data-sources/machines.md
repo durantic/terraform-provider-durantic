@@ -38,6 +38,7 @@ Read-Only:
 
 - `agent_version` (String) Agent version the machine last reported, if any.
 - `created_at` (String) Timestamp when the machine was created.
+- `failure_domain` (String) Name of the machine's failure domain. Empty when unassigned.
 - `hostname` (String) Machine hostname.
 - `is_online` (Boolean) Whether the machine is currently online.
 - `kubernetes_pool` (String) Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support.
@@ -46,4 +47,5 @@ Read-Only:
 - `needs_provisioning` (Boolean) Whether the machine needs provisioning.
 - `pending_config_push` (Boolean) Whether the machine has a pending config push.
 - `role_names` (List of String) Names of the roles assigned to the machine.
+- `site` (String) Name of the machine's site. Empty when unassigned.
 - `uuid` (String) Unique identifier for the machine.

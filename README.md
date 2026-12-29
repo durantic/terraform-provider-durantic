@@ -69,8 +69,10 @@ The provider uses an OpenAPI-generated Go client:
 
 | Resource               | Description |
 |------------------------|-------------|
-| `durantic_machine_config` | Manages desired configuration for an existing Durantic machine — mesh network assignment, role names, tunnel settings, and provisioning-related config flags. Destroying it does not delete the machine. |
-| `durantic_machine_deployment` | Manages configuration and OS provisioning for an existing Durantic machine — applies role, mesh, and tunnel settings and triggers a full OS install, blocking until the provision run reaches a terminal state. Only `completed` succeeds; `degraded` (OS installed but cloud-init did not apply the configuration as specified) fails the apply. Destroying it only removes it from state. |
+| `durantic_site` | Manages a site and the configuration values shared by machines there. |
+| `durantic_failure_domain` | Manages a failure domain within a site and its configuration values. |
+| `durantic_machine_config` | Manages desired configuration for an existing Durantic machine — placement, mesh network assignment, role names, tunnel settings, and provisioning-related config flags. Destroying it does not delete the machine. |
+| `durantic_machine_deployment` | Manages configuration and OS provisioning for an existing Durantic machine — applies placement, role, mesh, and tunnel settings and triggers a full OS install, blocking until the provision run reaches a terminal state. Only `completed` succeeds; `degraded` (OS installed but cloud-init did not apply the configuration as specified) fails the apply. Destroying it only removes it from state. |
 | `durantic_machine_role` | Manages a Durantic machine role — a named configuration template (cloud-init data, merge priority, mesh requirement, optional VIP association) applied to machines. |
 | `durantic_mesh_network` | Manages a Durantic mesh network — a WireGuard-based overlay network with a defined CIDR block, default flag, and route reflector mode. |
 | `durantic_route`        | Manages a Durantic route — a named set of network prefixes with optional machine associations and enable/disable control. |
@@ -87,8 +89,8 @@ The provider uses an OpenAPI-generated Go client:
 
 | Data Source       | Description |
 |-------------------|-------------|
-| `durantic_machine` | Looks up an existing machine by UUID or hostname, including role, mesh (`mesh_ip_address`), public IP, and status fields. `wg_ip_address` is a deprecated alias of `mesh_ip_address`, also exposed on `durantic_machine_config` and `durantic_machine_deployment`. |
-| `durantic_machines` | Lists all machines of the account. |
+| `durantic_machine` | Looks up an existing machine by UUID or hostname, including site, failure domain, role, mesh (`mesh_ip_address`), public IP, and status fields. `wg_ip_address` is a deprecated alias of `mesh_ip_address`, also exposed on `durantic_machine_config` and `durantic_machine_deployment`. |
+| `durantic_machines` | Lists all machines of the account, including their site and failure domain. |
 | `durantic_machine_role` | Looks up a machine role by UUID or name, among the account's own and the official ones. |
 | `durantic_image` | Looks up a single image by UUID, name, or Docker image URL. |
 | `durantic_images` | Lists all images available to the account (own and official). |
@@ -111,6 +113,8 @@ The [`examples/`](examples/) directory contains ready-to-use configurations:
 | [`examples/data-sources/durantic_vip/data-source.tf`](examples/data-sources/durantic_vip/data-source.tf) | Looking up a VIP by name or UUID and attaching it to a machine role |
 | [`examples/data-sources/durantic_route_policy_set/data-source.tf`](examples/data-sources/durantic_route_policy_set/data-source.tf) | Looking up a route policy set and using it as a BGP peer's import policy |
 | [`examples/data-sources/durantic_mesh_network/data-source.tf`](examples/data-sources/durantic_mesh_network/data-source.tf) | Looking up a mesh network and assigning a machine to it |
+| [`examples/resources/durantic_site/resource.tf`](examples/resources/durantic_site/resource.tf) | Defining a site and configuration values |
+| [`examples/resources/durantic_failure_domain/resource.tf`](examples/resources/durantic_failure_domain/resource.tf) | Placing a machine in a failure domain within a site |
 | [`examples/resources/durantic_machine_config/resource.tf`](examples/resources/durantic_machine_config/resource.tf) | Assigning Terraform-created roles and a mesh network to an existing machine |
 | [`examples/resources/durantic_machine_config/import.sh`](examples/resources/durantic_machine_config/import.sh) | Importing existing machine config by machine UUID |
 | [`examples/resources/durantic_machine_deployment/resource.tf`](examples/resources/durantic_machine_deployment/resource.tf) | Provisioning an existing machine — assigning roles and a mesh network and triggering an OS install |
@@ -244,7 +248,7 @@ terraform plan
 2. Define a resource struct with a `*durantic.APIClient` field and a Terraform model struct.
 3. Implement `Metadata`, `Schema`, `Configure`, `Create`, `Read`, `Update`, `Delete`, and `ImportState`.
 4. Register the resource in `provider.go` `Resources()`.
-5. Add acceptance tests in `internal/provider/<resource_name>_resource_test.go`. Name test resources with the `test-` prefix (`test_` where a name cannot hold a hyphen) so the pre-run sweep in `sweep_test.go` can clean up leftovers, and add a sweep entry for the new type if tests create it.
+5. Add acceptance tests in `internal/provider/<resource_name>_resource_test.go`. Name test resources with the `test-` prefix (`test_` where a name cannot hold a hyphen) so the pre-run sweep in `sweep_test.go` can clean up leftovers, and add a sweep entry when deletion is confined to the named resource. The placement test uses unique names and its own cleanup because deleting a site also deletes its failure domains.
 6. Add `examples/resources/<resource_name>/resource.tf` and `import.sh`, then run `make generate` and commit the regenerated `docs/` (CI fails if `docs/` is stale).
 7. Cover what does not need a live API in `lifecycle_test.go`, which runs Terraform against an in-memory control plane.
 8. Run `make test`, and `TF_ACC=1 go test -v ./internal/provider/` against a non-production account, to verify.

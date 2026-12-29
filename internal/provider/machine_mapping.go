@@ -38,6 +38,8 @@ func nullableBoolValue(value *bool, ok bool) types.Bool {
 // models' AdditionalProperties; when the client gains them, switch to its typed
 // accessors (TestMachineFieldsUnknownToClient fails then).
 const (
+	fieldSite                 = "site"
+	fieldFailureDomain        = "failure_domain"
 	fieldTransitRelayDisabled = "transit_relay_disabled"
 	fieldKubernetesPool       = "kubernetes_pool"
 )
@@ -50,6 +52,8 @@ const unassignedUUID = "00000000-0000-0000-0000-000000000000"
 // answer onto it. A read maps a missing field to null instead.
 func requireMachineFields(planned *MachineCommonModel, machine *durantic.MachineResponseSchema, diags *diag.Diagnostics) {
 	for field, value := range map[string]attr.Value{
+		fieldSite:                 planned.Site,
+		fieldFailureDomain:        planned.FailureDomain,
 		fieldTransitRelayDisabled: planned.TransitRelayDisabled,
 		fieldKubernetesPool:       planned.KubernetesPool,
 	} {
@@ -117,11 +121,13 @@ func mapMachineResponseToCommonModel(machine *durantic.MachineResponseSchema, mo
 	} else {
 		model.TransitRelayDisabled = types.BoolNull()
 	}
-	if value, ok := machine.AdditionalProperties[fieldKubernetesPool].(string); ok {
-		model.KubernetesPool = types.StringValue(value)
-	} else {
-		model.KubernetesPool = types.StringNull()
+	stringField := func(field string) types.String {
+		value, ok := machine.AdditionalProperties[field].(string)
+		return nullableStringValue(&value, ok)
 	}
+	model.KubernetesPool = stringField(fieldKubernetesPool)
+	model.Site = stringField(fieldSite)
+	model.FailureDomain = stringField(fieldFailureDomain)
 	model.AutoUpdate = nullableBoolValue(machine.GetAutoUpdateOk())
 	model.InjectAgent = nullableBoolValue(machine.GetInjectAgentOk())
 	model.KexecInstaller = nullableBoolValue(machine.GetKexecInstallerOk())

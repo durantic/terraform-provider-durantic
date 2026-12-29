@@ -194,6 +194,7 @@ func TestMachineDeployment_ReinstallsOnlyWhenAsked(t *testing.T) {
 		Steps: []resource.TestStep{
 			step("", 1),
 			step(`  wipe = "all"`, 1),
+			step("  site = \"west\"\n  failure_domain = \"rack-a\"", 1),
 			step("  stun_enabled = false\n  kubernetes_pool = \"workers\"", 1),
 			step(`  role_names = ["web", "base"]`, 2),
 			step(`  role_names = ["base", "web"]`, 2),
@@ -398,7 +399,7 @@ func TestMachineFieldsUnknownToClient(t *testing.T) {
 	if err := json.Unmarshal(encoded, &machine); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{fieldTransitRelayDisabled, fieldKubernetesPool} {
+	for _, field := range []string{fieldTransitRelayDisabled, fieldKubernetesPool, fieldSite, fieldFailureDomain} {
 		if _, ok := machine.AdditionalProperties[field]; !ok {
 			t.Errorf("the generated client now knows %s; read and write it with the typed accessors", field)
 		}

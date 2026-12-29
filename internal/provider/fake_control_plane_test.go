@@ -210,7 +210,7 @@ func fakeMachine() map[string]any {
 		"is_online": true, "mesh_network": nil, "mesh_network_uuid": nil, "mesh_ip_address": nil,
 		"discovered_ip_addresses": []any{}, "tunnel_type": "auto", "stun_enabled": true, "auto_update": nil,
 		"inject_agent": nil, "target_disk": nil, "kexec_installer": false,
-		"is_gateway": false, "transit_relay_disabled": false, "kubernetes_pool": "",
+		"is_gateway": false, "transit_relay_disabled": false, "kubernetes_pool": "", "site": "", "failure_domain": "",
 	}
 }
 
