@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -99,6 +100,29 @@ data "durantic_machine" "test" {
 			resource.TestCheckResourceAttr("data.durantic_machine.test", "failure_domain", ""),
 		)},
 	}
+}
+
+func TestPlacementSpelling(t *testing.T) {
+	f := startFakeControlPlane(t)
+	f.configureProvider(t)
+	f.intercept = func(_ http.ResponseWriter, r *http.Request, body map[string]any) bool {
+		if r.Method == http.MethodPost && r.URL.Path == pathFailureDomains {
+			body["site_uuid"] = strings.ToLower(fmt.Sprint(body["site_uuid"]))
+			body["config_values"] = map[string]any{"settings": map[string]any{"weights": []json.Number{"1.2", "1e-06", "9007199254740993"}}}
+		}
+		return false
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{Config: `
+resource "durantic_failure_domain" "test" {
+  name = "test-rack"
+  site_uuid = "ABCD1234-0000-4000-8000-000000000000"
+  config_values = <<JSON
+{"settings":{"weights":[1.20,0.000001,9007199254740993]}}
+JSON
+}`}},
+	})
 }
 
 func TestPlacementLifecycle(t *testing.T) {
