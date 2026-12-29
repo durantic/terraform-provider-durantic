@@ -84,7 +84,7 @@ data "durantic_machine" "test" {
 	const placed = `site = durantic_site.test.name
   failure_domain = durantic_failure_domain.test.name`
 	// Exercise decimal normalization after import, which has no original spelling.
-	clear := config(east, `site = ""
+	unplace := config(east, `site = ""
   failure_domain = ""`, `weight = 0.000001`)
 	return []resource.TestStep{
 		{Config: config(west, placed, servers), Check: resource.ComposeAggregateTestCheckFunc(
@@ -106,7 +106,7 @@ data "durantic_machine" "test" {
 				resource.TestCheckResourceAttr("data.durantic_machine.test", "failure_domain", rack),
 			)},
 		// Removing the machine resource only forgets it. Unplace it first.
-		{Config: clear, Check: resource.ComposeAggregateTestCheckFunc(
+		{Config: unplace, Check: resource.ComposeAggregateTestCheckFunc(
 			resource.TestCheckResourceAttr("data.durantic_machine.test", "site", ""),
 			resource.TestCheckResourceAttr("data.durantic_machine.test", "failure_domain", ""),
 		)},

@@ -248,7 +248,7 @@ terraform plan
 2. Define a resource struct with a `*durantic.APIClient` field and a Terraform model struct.
 3. Implement `Metadata`, `Schema`, `Configure`, `Create`, `Read`, `Update`, `Delete`, and `ImportState`.
 4. Register the resource in `provider.go` `Resources()`.
-5. Add acceptance tests in `internal/provider/<resource_name>_resource_test.go`. Name test resources with the `test-` prefix (`test_` where a name cannot hold a hyphen) so the pre-run sweep in `sweep_test.go` can clean up leftovers, and add a sweep entry for the new type if tests create it.
+5. Add acceptance tests in `internal/provider/<resource_name>_resource_test.go`. Name test resources with the `test-` prefix (`test_` where a name cannot hold a hyphen) so the pre-run sweep in `sweep_test.go` can clean up leftovers, and add a sweep entry when deletion is confined to the named resource. The placement test uses unique names and its own cleanup because deleting a site also deletes its failure domains.
 6. Add `examples/resources/<resource_name>/resource.tf` and `import.sh`, then run `make generate` and commit the regenerated `docs/` (CI fails if `docs/` is stale).
 7. Cover what does not need a live API in `lifecycle_test.go`, which runs Terraform against an in-memory control plane.
 8. Run `make test`, and `TF_ACC=1 go test -v ./internal/provider/` against a non-production account, to verify.
