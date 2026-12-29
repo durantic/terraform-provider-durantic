@@ -21,13 +21,20 @@ import (
 
 func TestPlacementValues(t *testing.T) {
 	for _, invalid := range []string{"", "null", "[]", "1", "{}{}"} {
-		if _, err := canonicalConfigValues(invalid); err == nil {
+		if _, err := configObject(invalid); err == nil {
 			t.Errorf("accepted %q", invalid)
 		}
 	}
-	got, err := canonicalConfigValues(`{ "z": [true,9007199254740993], "a": {} }`)
-	if err != nil || got != `{"a":{},"z":[true,9007199254740993]}` {
-		t.Fatalf("config_values = %s, %v", got, err)
+	first, err := configObject(`{"n":9007199254740993}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := configObject(`{"n":9007199254740992}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equalConfigValue(first, second) {
+		t.Fatal("different large integers compare equal")
 	}
 }
 

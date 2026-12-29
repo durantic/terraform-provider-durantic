@@ -8,7 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 
 	durantic "github.com/durantic/controlplane-client-go/durantic"
@@ -68,7 +71,9 @@ func (r *placementResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"config_values": schema.StringAttribute{
 				MarkdownDescription: "JSON object containing this layer's configuration values. Use `jsonencode` for nested values. Defaults to `{}`.",
-				Optional:            true, Computed: true, Default: stringdefault.StaticString("{}"),
+				Optional:            true,
+				Computed:            true,
+				Default:             stringdefault.StaticString("{}"),
 			},
 		},
 	}
@@ -94,27 +99,51 @@ func (r *placementResource) Configure(_ context.Context, req resource.ConfigureR
 	r.client = client
 }
 
-// Compare JSON objects without depending on whitespace or key order. UseNumber
-// preserves large integer values when the result is written to state.
-func canonicalConfigValues(raw string) (string, error) {
+func configObject(raw string) (map[string]any, error) {
 	var values map[string]any
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.UseNumber()
 	if !json.Valid([]byte(raw)) || decoder.Decode(&values) != nil || values == nil {
-		return "", errors.New("config_values must be a JSON object")
+		return nil, errors.New("config_values must be a JSON object")
 	}
-	encoded, err := json.Marshal(values)
-	return string(encoded), err
+	return values, nil
 }
 
-func (r *placementResource) setState(ctx context.Context, state *tfsdk.State, item placementAPI, prior string, diags *diag.Diagnostics) {
-	values, err := canonicalConfigValues(string(item.ConfigValues))
+// The API can spell the same decimal in scientific notation. Compare it
+// exactly so adjacent large integers never collapse to the same float64.
+func equalConfigValue(a, b any) bool {
+	switch x := a.(type) {
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		return ok && maps.EqualFunc(x, y, equalConfigValue)
+	case []any:
+		y, ok := b.([]any)
+		return ok && slices.EqualFunc(x, y, equalConfigValue)
+	case json.Number:
+		y, ok := b.(json.Number)
+		if !ok || x == y {
+			return ok
+		}
+		left, leftOK := new(big.Rat).SetString(x.String())
+		right, rightOK := new(big.Rat).SetString(y.String())
+		return leftOK && rightOK && left.Cmp(right) == 0
+	default:
+		return a == b
+	}
+}
+
+func (r *placementResource) setState(ctx context.Context, state *tfsdk.State, item placementAPI, prior, siteUUID string, diags *diag.Diagnostics) {
+	current, err := configObject(string(item.ConfigValues))
 	if err != nil {
 		diags.AddError("Invalid Configuration Values in API Response", err.Error())
 		return
 	}
-	if previous, err := canonicalConfigValues(prior); err == nil && values == previous {
+	values := string(item.ConfigValues)
+	if previous, err := configObject(prior); err == nil && equalConfigValue(previous, current) {
 		values = prior
+	}
+	if strings.EqualFold(siteUUID, item.SiteUUID) {
+		item.SiteUUID = siteUUID
 	}
 	diags.Append(state.SetAttribute(ctx, path.Root("uuid"), item.UUID)...)
 	diags.Append(state.SetAttribute(ctx, path.Root("name"), item.Name)...)
@@ -126,18 +155,22 @@ func (r *placementResource) setState(ctx context.Context, state *tfsdk.State, it
 
 func (r *placementResource) write(ctx context.Context, method string, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics) {
 	var body, item placementAPI
-	var values, uuid string
+	var values, uuid, siteUUID string
 	diags.Append(plan.GetAttribute(ctx, path.Root("name"), &body.Name)...)
 	diags.Append(plan.GetAttribute(ctx, path.Root("config_values"), &values)...)
 	if method == http.MethodPatch {
 		diags.Append(plan.GetAttribute(ctx, path.Root("uuid"), &uuid)...)
-	} else if r.collection == pathFailureDomains {
-		diags.Append(plan.GetAttribute(ctx, path.Root("site_uuid"), &body.SiteUUID)...)
+	}
+	if r.collection == pathFailureDomains {
+		diags.Append(plan.GetAttribute(ctx, path.Root("site_uuid"), &siteUUID)...)
+		if method == http.MethodPost {
+			body.SiteUUID = siteUUID
+		}
 	}
 	if diags.HasError() {
 		return
 	}
-	if _, err := canonicalConfigValues(values); err != nil {
+	if _, err := configObject(values); err != nil {
 		diags.AddAttributeError(path.Root("config_values"), "Invalid Configuration Values", err.Error())
 		return
 	}
@@ -146,7 +179,7 @@ func (r *placementResource) write(ctx context.Context, method string, plan tfsdk
 		diags.AddError("Error Saving "+r.kind, err.Error())
 		return
 	}
-	r.setState(ctx, state, item, values, diags)
+	r.setState(ctx, state, item, values, siteUUID, diags)
 }
 
 func (r *placementResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -159,7 +192,10 @@ func (r *placementResource) Update(ctx context.Context, req resource.UpdateReque
 
 func (r *placementResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var uuid string
-	var values types.String
+	var values, siteUUID types.String
+	if r.collection == pathFailureDomains {
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("site_uuid"), &siteUUID)...)
+	}
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("uuid"), &uuid)...)
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("config_values"), &values)...)
 	if resp.Diagnostics.HasError() {
@@ -176,7 +212,7 @@ func (r *placementResource) Read(ctx context.Context, req resource.ReadRequest, 
 		resp.Diagnostics.AddError("Error Reading "+r.kind, err.Error())
 		return
 	}
-	r.setState(ctx, &resp.State, item, values.ValueString(), &resp.Diagnostics)
+	r.setState(ctx, &resp.State, item, values.ValueString(), siteUUID.ValueString(), &resp.Diagnostics)
 }
 
 func (r *placementResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
