@@ -41,6 +41,7 @@ output "gateway_mesh_ip" {
 
 - `auto_update` (Boolean) Whether automatic updates are enabled for this machine.
 - `discovered_ip_addresses` (List of String) IP addresses discovered for this machine.
+- `failure_domain` (String) Name of the failure domain the machine is in. Empty when unassigned.
 - `inject_agent` (Boolean) Whether agent injection is enabled for this machine.
 - `is_gateway` (Boolean) Whether the machine is a gateway of its mesh network.
 - `is_online` (Boolean) Whether this machine is currently online.
@@ -53,6 +54,7 @@ output "gateway_mesh_ip" {
 - `private_ip_addresses` (List of String) Private IP addresses for this machine. Contains the mesh IP when available.
 - `public_ip_addresses` (List of String) Public/selectable IP addresses for this machine. Mirrors discovered IP addresses used by the Cluster Wizard.
 - `role_names` (List of String) Machine role names currently assigned to this machine.
+- `site` (String) Name of the site the machine is in. Empty when unassigned.
 - `stun_enabled` (Boolean) Whether STUN is enabled for this machine.
 - `target_disk` (String) Target disk configured for this machine.
 - `transit_relay_disabled` (Boolean) Whether the machine is kept from relaying traffic between other machines. Null on a control plane that does not report it.

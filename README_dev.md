@@ -39,7 +39,7 @@ Some acceptance tests run only when their variable is set, because they change a
 
 | Variable | Test |
 |---|---|
-| `DURANTIC_TEST_MACHINE_CONFIG_UUID` | Machine configuration. Use a machine nothing depends on. |
+| `DURANTIC_TEST_MACHINE_CONFIG_UUID` | Machine configuration and placement. Use an unplaced machine nothing depends on. The placement test clears the site and failure domain before destroy. |
 
 The machine configuration and deployment tests take more variables; see the top of their test files.
 
@@ -47,7 +47,7 @@ The machine configuration and deployment tests take more variables; see the top 
 
 The client is generated from a control plane release, so the provider can need a field before the client has it:
 
-- **A field of a model the client has:** read it from, and write it to, the model's `AdditionalProperties`. `machine_mapping.go` does this for `transit_relay_disabled` and `kubernetes_pool`. When a newer client gains the field, it leaves `AdditionalProperties`; `TestMachineFieldsUnknownToClient` fails then, as a reminder to switch to the typed accessor.
+- **A field of a model the client has:** read it from, and write it to, the model's `AdditionalProperties`. `machine_mapping.go` does this for `transit_relay_disabled`, `kubernetes_pool`, `site` and `failure_domain`. When a newer client gains the field, it leaves `AdditionalProperties`; `TestMachineFieldsUnknownToClient` fails then, as a reminder to switch to the typed accessor.
 - **An endpoint whose model does not match:** call it with `apiDo` (`api.go`) and a struct of its own.
 
 A control plane ignores request fields it does not know. Report an attribute that was set but is missing from the answer with `addUnsupportedError`, so that the setting is not lost silently.
