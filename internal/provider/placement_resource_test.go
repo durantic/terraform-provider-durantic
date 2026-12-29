@@ -136,6 +136,51 @@ JSON
 	})
 }
 
+func TestPlacementImportedPlan(t *testing.T) {
+	const domain = "durantic_failure_domain.test"
+	const site = "abcd1234-0000-4000-8000-000000000000"
+	const values = `{"weight":1.2}`
+	for _, tc := range []struct {
+		name, siteUUID, configValues string
+		action                       plancheck.ResourceActionType
+	}{
+		{"UUID case", strings.ToUpper(site), values, plancheck.ResourceActionNoop},
+		{"JSON notation", site, `{"weight":1.20}`, plancheck.ResourceActionNoop},
+		{"both spellings", strings.ToUpper(site), `{"weight":12e-1}`, plancheck.ResourceActionNoop},
+		{"different parent", "abcd1234-0000-4000-8000-000000000001", values, plancheck.ResourceActionReplace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startFakeControlPlane(t)
+			f.configureProvider(t)
+			item := f.add(pathFailureDomains, map[string]any{
+				"name": "test-rack", "site_uuid": site, "config_values": json.RawMessage(values),
+			})
+			uuid := fmt.Sprint(item["uuid"])
+			config := fmt.Sprintf(`
+resource "durantic_failure_domain" "test" {
+  name          = "test-rack"
+  site_uuid     = %q
+  config_values = %q
+}`, tc.siteUUID, tc.configValues)
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: config, ResourceName: domain, ImportState: true, ImportStateId: uuid, ImportStatePersist: true},
+					{Config: config, ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(domain, tc.action),
+					}}},
+				},
+			})
+			if f.count(http.MethodPatch, pathFailureDomains+uuid) != 0 {
+				t.Error("unexpected PATCH to imported failure domain")
+			}
+			if tc.action == plancheck.ResourceActionNoop && f.count(http.MethodPost, pathFailureDomains) != 0 {
+				t.Error("unexpected replacement of imported failure domain")
+			}
+		})
+	}
+}
+
 func TestPlacementLifecycle(t *testing.T) {
 	f := startFakeControlPlane(t)
 	f.configureProvider(t)
