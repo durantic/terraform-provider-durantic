@@ -109,25 +109,11 @@ func testAccSweep[T any, PT interface {
 	}
 }
 
-func (p *placementAPI) GetUuid() string { return p.UUID }
-func (p *placementAPI) GetName() string { return p.Name }
-
 // testAccSweepLeftovers removes leftover acceptance-test resources from the account
 // before the suite runs, across every type the resource tests create.
 func testAccSweepLeftovers() {
 	client := testAccAPIClientFromEnv()
 	ctx := context.Background()
-
-	for _, collection := range []string{pathFailureDomains, pathSites} {
-		testAccSweep[placementAPI](collection,
-			func() ([]placementAPI, *http.Response, error) {
-				items, err := listAll[placementAPI](ctx, client, collection)
-				return items, nil, err
-			},
-			func(uuid string) (*http.Response, error) {
-				return apiDo(ctx, client, http.MethodDelete, collection+uuid, nil, nil, nil)
-			})
-	}
 
 	testAccSweep[durantic.MeshNetworkSchema]("mesh_network",
 		func() ([]durantic.MeshNetworkSchema, *http.Response, error) {

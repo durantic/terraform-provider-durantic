@@ -39,7 +39,10 @@ Some acceptance tests run only when their variable is set, because they change a
 
 | Variable | Test |
 |---|---|
-| `DURANTIC_TEST_MACHINE_CONFIG_UUID` | Machine configuration and placement. Use an unplaced machine nothing depends on. The placement test clears the site and failure domain before destroy. |
+| `DURANTIC_TEST_MACHINE_CONFIG_UUID` | Machine configuration. Use a machine nothing depends on. |
+| `DURANTIC_TEST_PLACEMENT_MACHINE_UUID` | Placement. Use a disposable, unplaced machine. The test clears placement before destroying its own failure domain and site. |
+
+If a placement run is interrupted, check the test machine's site and failure domain. Clear both names before deleting the test domain and site. The sweep skips sites because deleting a site also deletes all its failure domains.
 
 The machine configuration and deployment tests take more variables; see the top of their test files.
 

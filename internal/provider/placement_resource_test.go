@@ -4,13 +4,13 @@
 package provider
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -56,19 +56,21 @@ func TestMachinePlacementPatch(t *testing.T) {
 	}
 }
 
-func placementSteps(machineUUID string) []resource.TestStep {
+func placementSteps(machineUUID, suffix string) []resource.TestStep {
+	west, east, rack := "test-west"+suffix, "test-east"+suffix, "test-rack"+suffix
 	const site = "durantic_site.test"
 	const domain = "durantic_failure_domain.test"
 	const machine = "durantic_machine_config.test"
-	config := func(name, attributes string) string {
+	const servers = `servers = ["time.example.com"]`
+	config := func(name, attributes, values string) string {
 		return fmt.Sprintf(`
 resource "durantic_site" "test" {
   name = %q
-  config_values = jsonencode({ ntp = { servers = ["time.example.com"] } })
+  config_values = jsonencode({ ntp = { %s } })
 }
 resource "durantic_failure_domain" "test" {
   site_uuid = durantic_site.test.uuid
-  name      = "test-rack"
+  name      = %q
 }
 resource "durantic_machine_config" "test" {
   machine_uuid = %q
@@ -77,32 +79,34 @@ resource "durantic_machine_config" "test" {
 data "durantic_machine" "test" {
   uuid = durantic_machine_config.test.machine_uuid
   depends_on = [durantic_machine_config.test]
-}`, name, machineUUID, attributes)
+}`, name, values, rack, machineUUID, attributes)
 	}
 	const placed = `site = durantic_site.test.name
   failure_domain = durantic_failure_domain.test.name`
+	// Exercise decimal normalization after import, which has no original spelling.
+	clear := config(east, `site = ""
+  failure_domain = ""`, `weight = 0.000001`)
 	return []resource.TestStep{
-		{Config: config("test-west", placed), Check: resource.ComposeAggregateTestCheckFunc(
-			resource.TestCheckResourceAttr(machine, "site", "test-west"),
-			resource.TestCheckResourceAttr(machine, "failure_domain", "test-rack"),
+		{Config: config(west, placed, servers), Check: resource.ComposeAggregateTestCheckFunc(
+			resource.TestCheckResourceAttr(machine, "site", west),
+			resource.TestCheckResourceAttr(machine, "failure_domain", rack),
 			resource.TestCheckResourceAttrPair(domain, "site_uuid", site, "uuid"),
 			resource.TestCheckResourceAttr(site, "config_values", `{"ntp":{"servers":["time.example.com"]}}`),
 		)},
 		uuidImport(site),
 		uuidImport(domain),
-		{Config: config("test-east", placed),
+		{Config: config(east, placed, servers),
 			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 				plancheck.ExpectResourceAction(site, plancheck.ResourceActionUpdate),
 				plancheck.ExpectResourceAction(domain, plancheck.ResourceActionNoop),
 				plancheck.ExpectResourceAction(machine, plancheck.ResourceActionUpdate),
 			}},
 			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr("data.durantic_machine.test", "site", "test-east"),
-				resource.TestCheckResourceAttr("data.durantic_machine.test", "failure_domain", "test-rack"),
+				resource.TestCheckResourceAttr("data.durantic_machine.test", "site", east),
+				resource.TestCheckResourceAttr("data.durantic_machine.test", "failure_domain", rack),
 			)},
 		// Removing the machine resource only forgets it. Unplace it first.
-		{Config: config("test-east", `site = ""
-  failure_domain = ""`), Check: resource.ComposeAggregateTestCheckFunc(
+		{Config: clear, Check: resource.ComposeAggregateTestCheckFunc(
 			resource.TestCheckResourceAttr("data.durantic_machine.test", "site", ""),
 			resource.TestCheckResourceAttr("data.durantic_machine.test", "failure_domain", ""),
 		)},
@@ -139,7 +143,7 @@ func TestPlacementLifecycle(t *testing.T) {
 	delete(m, "is_gateway")
 	delete(m, "kexec_installer")
 	f.intercept = serveMachinePatch(f)
-	steps := placementSteps(fmt.Sprint(m["uuid"]))
+	steps := placementSteps(fmt.Sprint(m["uuid"]), "")
 	steps[0].Config += `
 data "durantic_machines" "all" {
   depends_on = [durantic_machine_config.test]
@@ -173,14 +177,23 @@ resource "durantic_failure_domain" "test" {
 }
 
 func TestAccPlacement(t *testing.T) {
-	uuid := os.Getenv("DURANTIC_TEST_MACHINE_CONFIG_UUID")
+	uuid := os.Getenv("DURANTIC_TEST_PLACEMENT_MACHINE_UUID")
 	if uuid == "" {
-		t.Skip("set DURANTIC_TEST_MACHINE_CONFIG_UUID to an unplaced test machine")
+		t.Skip("set DURANTIC_TEST_PLACEMENT_MACHINE_UUID to an unplaced test machine")
 	}
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
+		PreCheck: func() {
+			testAccPreCheck(t)
+			var m machineListItemAPI
+			if _, err := apiDo(t.Context(), testAccAPIClientFromEnv(), http.MethodGet, pathMachines+uuid, nil, nil, &m); err != nil {
+				t.Fatal(err)
+			}
+			if m.Site == nil || m.FailureDomain == nil || *m.Site != "" || *m.FailureDomain != "" {
+				t.Fatal("placement tests require an unplaced machine with placement support")
+			}
+		},
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps:                    placementSteps(uuid),
+		Steps:                    placementSteps(uuid, fmt.Sprintf("-%d", time.Now().UnixNano())),
 		CheckDestroy: func(s *terraform.State) error {
 			client := testAccAPIClientFromEnv()
 			for address, collection := range map[string]string{"durantic_site.test": pathSites, "durantic_failure_domain.test": pathFailureDomains} {
@@ -188,7 +201,7 @@ func TestAccPlacement(t *testing.T) {
 				if item == nil {
 					return fmt.Errorf("missing %s before destroy", address)
 				}
-				resp, err := apiDo(context.Background(), client, http.MethodGet, collection+item.Primary.Attributes["uuid"], nil, nil, nil)
+				resp, err := apiDo(t.Context(), client, http.MethodGet, collection+item.Primary.Attributes["uuid"], nil, nil, nil)
 				if !isNotFound(resp) {
 					return fmt.Errorf("expected %s to be gone, got %v", address, err)
 				}
