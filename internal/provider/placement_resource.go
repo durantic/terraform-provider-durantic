@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math/big"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -84,7 +85,7 @@ func (r *placementResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			MarkdownDescription: "UUID of the parent site. Changing this value replaces the failure domain.",
 			Required:            true,
 			PlanModifiers: []planmodifier.String{
-				keepEquivalentString(strings.EqualFold),
+				keepEquivalentString(equalSiteUUID),
 				stringplanmodifier.RequiresReplace(),
 			},
 		}
@@ -119,6 +120,20 @@ func (m keepEquivalentString) PlanModifyString(_ context.Context, req planmodifi
 	if isKnownString(req.PlanValue) && isKnownString(req.StateValue) && m(req.PlanValue.ValueString(), req.StateValue.ValueString()) {
 		resp.PlanValue = req.StateValue
 	}
+}
+
+// Check the full spelling before stripping punctuation so malformed UUIDs
+// cannot suppress a parent change.
+const dashedSiteUUID = `[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`
+
+var siteUUIDPattern = regexp.MustCompile(`(?i)^([0-9a-f]{32}|(urn:uuid:)?` + dashedSiteUUID + `|\{` + dashedSiteUUID + `\})$`)
+
+func equalSiteUUID(a, b string) bool {
+	compact := func(s string) string {
+		s = strings.TrimPrefix(strings.ToLower(s), "urn:uuid:")
+		return strings.ReplaceAll(strings.Trim(s, "{}"), "-", "")
+	}
+	return siteUUIDPattern.MatchString(a) && siteUUIDPattern.MatchString(b) && compact(a) == compact(b)
 }
 
 func equalConfigObjects(a, b string) bool {
@@ -176,7 +191,7 @@ func (r *placementResource) setState(ctx context.Context, state *tfsdk.State, it
 	if previous, err := configObject(prior); err == nil && equalConfigValue(previous, current) {
 		values = prior
 	}
-	if strings.EqualFold(siteUUID, item.SiteUUID) {
+	if equalSiteUUID(siteUUID, item.SiteUUID) {
 		item.SiteUUID = siteUUID
 	}
 	diags.Append(state.SetAttribute(ctx, path.Root("uuid"), item.UUID)...)

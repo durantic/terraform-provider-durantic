@@ -118,7 +118,7 @@ func TestPlacementSpelling(t *testing.T) {
 	f.configureProvider(t)
 	f.intercept = func(_ http.ResponseWriter, r *http.Request, body map[string]any) bool {
 		if r.Method == http.MethodPost && r.URL.Path == pathFailureDomains {
-			body["site_uuid"] = strings.ToLower(fmt.Sprint(body["site_uuid"]))
+			body["site_uuid"] = "abcd1234-0000-4000-8000-000000000000"
 			body["config_values"] = map[string]any{"settings": map[string]any{"weights": []json.Number{"1.2", "1e-06", "9007199254740993"}}}
 		}
 		return false
@@ -128,12 +128,21 @@ func TestPlacementSpelling(t *testing.T) {
 		Steps: []resource.TestStep{{Config: `
 resource "durantic_failure_domain" "test" {
   name = "test-rack"
-  site_uuid = "ABCD1234-0000-4000-8000-000000000000"
+  site_uuid = "{ABCD1234-0000-4000-8000-000000000000}"
   config_values = <<JSON
 {"settings":{"weights":[1.20,0.000001,9007199254740993]}}
 JSON
 }`}},
 	})
+}
+
+func TestPlacementRejectsMalformedUUIDEquivalence(t *testing.T) {
+	const site = "abcd1234-0000-4000-8000-000000000000"
+	for _, bad := range []string{"{" + site, site + "}", "urn:uuid:{" + site + "}", "-" + site, strings.Replace(site, "-", "", 1), "gbcd1234-0000-4000-8000-000000000000"} {
+		if equalSiteUUID(bad, site) || equalSiteUUID(bad, bad) {
+			t.Errorf("accepted malformed UUID %q", bad)
+		}
+	}
 }
 
 func TestPlacementImportedPlan(t *testing.T) {
