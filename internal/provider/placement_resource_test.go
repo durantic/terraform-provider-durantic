@@ -147,6 +147,7 @@ func TestPlacementImportedPlan(t *testing.T) {
 		{"UUID case", strings.ToUpper(site), values, plancheck.ResourceActionNoop},
 		{"JSON notation", site, `{"weight":1.20}`, plancheck.ResourceActionNoop},
 		{"both spellings", strings.ToUpper(site), `{"weight":12e-1}`, plancheck.ResourceActionNoop},
+		{"different values", site, `{"weight":1.21}`, plancheck.ResourceActionUpdate},
 		{"different parent", "abcd1234-0000-4000-8000-000000000001", values, plancheck.ResourceActionReplace},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -171,8 +172,8 @@ resource "durantic_failure_domain" "test" {
 					}}},
 				},
 			})
-			if f.count(http.MethodPatch, pathFailureDomains+uuid) != 0 {
-				t.Error("unexpected PATCH to imported failure domain")
+			if patched := f.count(http.MethodPatch, pathFailureDomains+uuid) > 0; patched != (tc.action == plancheck.ResourceActionUpdate) {
+				t.Errorf("PATCH issued = %t for %s", patched, tc.action)
 			}
 			if tc.action == plancheck.ResourceActionNoop && f.count(http.MethodPost, pathFailureDomains) != 0 {
 				t.Error("unexpected replacement of imported failure domain")

@@ -74,6 +74,7 @@ func (r *placementResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString("{}"),
+				PlanModifiers:       []planmodifier.String{keepEquivalentString(equalConfigObjects)},
 			},
 		},
 	}
@@ -82,7 +83,10 @@ func (r *placementResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		resp.Schema.Attributes["site_uuid"] = schema.StringAttribute{
 			MarkdownDescription: "UUID of the parent site. Changing this value replaces the failure domain.",
 			Required:            true,
-			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{
+				keepEquivalentString(strings.EqualFold),
+				stringplanmodifier.RequiresReplace(),
+			},
 		}
 	}
 }
@@ -97,6 +101,30 @@ func (r *placementResource) Configure(_ context.Context, req resource.ConfigureR
 		return
 	}
 	r.client = client
+}
+
+// An import only knows the API spelling. Keep it when configuration differs
+// in spelling alone, before testing whether the parent site changed.
+type keepEquivalentString func(string, string) bool
+
+func (keepEquivalentString) Description(context.Context) string {
+	return "Keep the prior state when only the spelling changes."
+}
+
+func (m keepEquivalentString) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m keepEquivalentString) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if isKnownString(req.PlanValue) && isKnownString(req.StateValue) && m(req.PlanValue.ValueString(), req.StateValue.ValueString()) {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func equalConfigObjects(a, b string) bool {
+	x, errX := configObject(a)
+	y, errY := configObject(b)
+	return errX == nil && errY == nil && equalConfigValue(x, y)
 }
 
 func configObject(raw string) (map[string]any, error) {
