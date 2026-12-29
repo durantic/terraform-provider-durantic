@@ -138,7 +138,13 @@ func (r *placementResource) setState(ctx context.Context, state *tfsdk.State, it
 		diags.AddError("Invalid Configuration Values in API Response", err.Error())
 		return
 	}
-	values := string(item.ConfigValues)
+	// Imports have no configured spelling. Use the compact key order of jsonencode.
+	encoded, err := json.Marshal(current)
+	if err != nil {
+		diags.AddError("Invalid Configuration Values in API Response", err.Error())
+		return
+	}
+	values := string(encoded)
 	if previous, err := configObject(prior); err == nil && equalConfigValue(previous, current) {
 		values = prior
 	}
