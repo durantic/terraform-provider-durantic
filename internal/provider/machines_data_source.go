@@ -33,6 +33,8 @@ type MachineListItemModel struct {
 	RoleNames         []string     `tfsdk:"role_names"`
 	MeshNetworkUUID   types.String `tfsdk:"mesh_network_uuid"`
 	MeshIPAddress     types.String `tfsdk:"mesh_ip_address"`
+	Site              types.String `tfsdk:"site"`
+	FailureDomain     types.String `tfsdk:"failure_domain"`
 	KubernetesPool    types.String `tfsdk:"kubernetes_pool"`
 	AgentVersion      types.String `tfsdk:"agent_version"`
 	IsOnline          types.Bool   `tfsdk:"is_online"`
@@ -48,6 +50,8 @@ type machineListItemAPI struct {
 	RoleNames         []string `json:"role_names"`
 	MeshNetworkUUID   *string  `json:"mesh_network_uuid"`
 	MeshIPAddress     *string  `json:"mesh_ip_address"`
+	Site              *string  `json:"site"`
+	FailureDomain     *string  `json:"failure_domain"`
 	KubernetesPool    *string  `json:"kubernetes_pool"`
 	AgentVersion      *string  `json:"agent_version"`
 	IsOnline          bool     `json:"is_online"`
@@ -86,6 +90,8 @@ func (d *MachinesDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 						},
 						"mesh_network_uuid":   computedString("UUID of the machine's mesh network, if any."),
 						"mesh_ip_address":     computedString("Mesh IP address of the machine, if any."),
+						"site":                computedString("Name of the machine's site. Empty when unassigned."),
+						"failure_domain":      computedString("Name of the machine's failure domain. Empty when unassigned."),
 						"kubernetes_pool":     computedString("Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support."),
 						"agent_version":       computedString("Agent version the machine last reported, if any."),
 						"is_online":           computedBool("Whether the machine is currently online."),
@@ -122,6 +128,8 @@ func (d *MachinesDataSource) Read(ctx context.Context, req datasource.ReadReques
 			RoleNames:         roleNames,
 			MeshNetworkUUID:   types.StringPointerValue(m.MeshNetworkUUID),
 			MeshIPAddress:     types.StringPointerValue(m.MeshIPAddress),
+			Site:              types.StringPointerValue(m.Site),
+			FailureDomain:     types.StringPointerValue(m.FailureDomain),
 			KubernetesPool:    types.StringPointerValue(m.KubernetesPool),
 			AgentVersion:      types.StringPointerValue(m.AgentVersion),
 			IsOnline:          types.BoolValue(m.IsOnline),

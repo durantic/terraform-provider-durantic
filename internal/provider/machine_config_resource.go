@@ -112,6 +112,8 @@ func (r *MachineConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Optional:            true,
 				Computed:            true,
 			},
+			"site":           schema.StringAttribute{MarkdownDescription: "Name of the site the machine is in. Set both placement attributes to `\"\"` and apply before destroying the site.", Computed: true, Optional: true},
+			"failure_domain": schema.StringAttribute{MarkdownDescription: "Name of the failure domain the machine is in. Setting this alone selects its site. Set to `\"\"` to clear only the failure domain.", Computed: true, Optional: true},
 			"kubernetes_pool": schema.StringAttribute{
 				MarkdownDescription: "Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `\"\"` means the machine is never claimed. Cannot change while a cluster holds the machine. Needs a control plane newer than `2026.10.27`.",
 				Optional:            true,
@@ -308,14 +310,18 @@ func buildMachineUpdateRequest(ctx context.Context, data *MachineCommonModel, di
 		updateReq.SetIsGateway(data.IsGateway.ValueBool())
 	}
 
-	// The generated client predates these two; its models pass fields they do
+	// The generated client predates these fields; its models pass fields they do
 	// not know through AdditionalProperties.
 	additional := map[string]interface{}{}
 	if !data.TransitRelayDisabled.IsNull() && !data.TransitRelayDisabled.IsUnknown() {
 		additional[fieldTransitRelayDisabled] = data.TransitRelayDisabled.ValueBool()
 	}
-	if !data.KubernetesPool.IsNull() && !data.KubernetesPool.IsUnknown() {
-		additional[fieldKubernetesPool] = data.KubernetesPool.ValueString()
+	for field, value := range map[string]types.String{
+		fieldKubernetesPool: data.KubernetesPool, fieldSite: data.Site, fieldFailureDomain: data.FailureDomain,
+	} {
+		if !value.IsNull() && !value.IsUnknown() {
+			additional[field] = value.ValueString()
+		}
 	}
 	updateReq.AdditionalProperties = additional
 

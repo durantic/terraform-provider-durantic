@@ -167,6 +167,8 @@ func (r *MachineDeploymentResource) Schema(ctx context.Context, req resource.Sch
 				Optional:            true,
 				Computed:            true,
 			},
+			"site":           schema.StringAttribute{MarkdownDescription: "Name of the site the machine is in. Set both placement attributes to `\"\"` and apply before destroying the site.", Computed: true, Optional: true},
+			"failure_domain": schema.StringAttribute{MarkdownDescription: "Name of the failure domain the machine is in. Setting this alone selects its site. Set to `\"\"` to clear only the failure domain.", Computed: true, Optional: true},
 			"kubernetes_pool": schema.StringAttribute{
 				MarkdownDescription: "Pool a Kubernetes cluster may claim the machine from: lowercase letters, digits and hyphens, at most 63 characters. `\"\"` means the machine is never claimed. Cannot change while a cluster holds the machine. Changes are applied without re-provisioning. Needs a control plane newer than `2026.10.27`.",
 				Optional:            true,

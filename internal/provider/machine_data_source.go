@@ -46,6 +46,8 @@ type MachineCommonModel struct {
 	KexecInstaller        types.Bool   `tfsdk:"kexec_installer"`
 	IsGateway             types.Bool   `tfsdk:"is_gateway"`
 	TransitRelayDisabled  types.Bool   `tfsdk:"transit_relay_disabled"`
+	Site                  types.String `tfsdk:"site"`
+	FailureDomain         types.String `tfsdk:"failure_domain"`
 	KubernetesPool        types.String `tfsdk:"kubernetes_pool"`
 }
 
@@ -150,6 +152,8 @@ func (d *MachineDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 				MarkdownDescription: "Whether the machine is kept from relaying traffic between other machines. Null on a control plane that does not report it.",
 				Computed:            true,
 			},
+			"site":           schema.StringAttribute{MarkdownDescription: "Name of the site the machine is in. Empty when unassigned.", Computed: true},
+			"failure_domain": schema.StringAttribute{MarkdownDescription: "Name of the failure domain the machine is in. Empty when unassigned.", Computed: true},
 			"kubernetes_pool": schema.StringAttribute{
 				MarkdownDescription: "Pool a Kubernetes cluster may claim the machine from; empty for none. Null on a control plane without Kubernetes support.",
 				Computed:            true,
