@@ -145,6 +145,9 @@ func TestPlacementImportedPlan(t *testing.T) {
 		action                       plancheck.ResourceActionType
 	}{
 		{"UUID case", strings.ToUpper(site), values, plancheck.ResourceActionNoop},
+		{"compact UUID", strings.ReplaceAll(site, "-", ""), values, plancheck.ResourceActionNoop},
+		{"braced UUID", "{" + site + "}", values, plancheck.ResourceActionNoop},
+		{"UUID URN", "urn:uuid:" + site, values, plancheck.ResourceActionNoop},
 		{"JSON notation", site, `{"weight":1.20}`, plancheck.ResourceActionNoop},
 		{"both spellings", strings.ToUpper(site), `{"weight":12e-1}`, plancheck.ResourceActionNoop},
 		{"different values", site, `{"weight":1.21}`, plancheck.ResourceActionUpdate},
